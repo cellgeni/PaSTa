@@ -148,9 +148,15 @@ def main(
 
     logger.info("Create count matrix")
     count_matrix = spots.pivot_table(
-        index="cell_id", columns=feature_col, aggfunc="size", fill_value=0
+        index="cell_id",
+        columns=feature_col,
+        aggfunc="size",
+        fill_value=0,
     )
-    count_matrix = count_matrix.drop(count_matrix[count_matrix.index == 0].index)
+
+    # Remove background (cell_id = 0)
+    count_matrix = count_matrix[count_matrix.index != 0]
+    #count_matrix = count_matrix.drop(count_matrix[count_matrix.index == 0].index)
     count_matrix["num_cells"] = np.max(lab_img)
     count_matrix["num_spots"] = spots.shape[0]
     count_matrix.to_csv(out_name.replace(".sdata", "_count_matrix.csv"))
@@ -158,6 +164,9 @@ def main(
     props_df_intersect = props_df[props_df["label"].isin(count_matrix.index)]
 
     logger.info("Construct anndata object")
+
+    
+
     adata = anndata.AnnData(X=count_matrix.values, obs=props_df_intersect)
 
     REGION = "cell_labels"

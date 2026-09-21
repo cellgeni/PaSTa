@@ -105,10 +105,11 @@ workflow EXTRACT_AND_DECODE {
                 [image_id, host, table_name, roi_name, out_dir].every { it != null && it.toString().trim() }
             }
             .map { meta, csv, image_id, host, table_name, roi_name, out_dir ->
-                [meta, csv, image_id, host, table_name + "_transcripts", roi_name + "_transcripts", out_dir]
+                [meta, csv, image_id, host, table_name + "_transcripts" + "_channel_" + chs_to_call_peaks, roi_name + "_transcripts"+ "_channel_" + chs_to_call_peaks, out_dir]
             }
         OMERO_IMPORTSEGMENTATION(importsegCellsInput.mix(importsegTranscriptsInput))
     }
+    if (false) {
     SPATIAL_GENERATEVITESSCECONFIG(
         TO_SPATIALDATA.out.spatialdata.map { meta, sdata ->
             def raw_name = "raw_image"
@@ -118,8 +119,9 @@ workflow EXTRACT_AND_DECODE {
             return [meta, sdata, raw_name, label_name, table_name, http_base_url]
         }
     )
+    }
 
     emit:
     spatialdata = TO_SPATIALDATA.out.spatialdata // channel: [ val(meta), [ spatialdata ] ]
-    vitessce_config = SPATIAL_GENERATEVITESSCECONFIG.out.vitessce_config // channel: [ val(meta), path(vitessce_config) ]
+    // vitessce_config = SPATIAL_GENERATEVITESSCECONFIG.out.vitessce_config // channel: [ val(meta), path(vitessce_config) ]
 }
