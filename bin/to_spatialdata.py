@@ -127,6 +127,75 @@ def sharded_raster_writes(shard_size: int, chunk_size: int):
         )
 
 
+def zarr_v2_formats() -> list:
+    """spatialdata formats that write every part of the store as zarr v2.
+
+    The container, raster (OME-NGFF 0.4) and table formats decide the zarr version;
+    shapes and points data are parquet, but their groups follow the container.
+    Format names checked against spatialdata 0.9.0.
+    """
+    from spatialdata._io import format as sdformat
+
+    names = [
+        "SpatialDataContainerFormatV01",
+        "RasterFormatV02",
+        "ShapesFormatV02",
+        "PointsFormatV01",
+        "TablesFormatV01",
+    ]
+    missing = [name for name in names if not hasattr(sdformat, name)]
+    if missing:
+        raise RuntimeError(
+            f"Installed spatialdata has no format(s) {missing}; cannot write zarr v2"
+        )
+    return [getattr(sdformat, name)() for name in names]
+
+
+def check_zarr_v2(store_path: str):
+    """Fail if any group or array of the store was not written as zarr v2."""
+    import os
+
+    v3_files = [
+        os.path.join(dirpath, "zarr.json")
+        for dirpath, _, filenames in os.walk(store_path)
+        if "zarr.json" in filenames
+    ]
+    if v3_files:
+        raise RuntimeError(
+            f"zarr v2 was requested but {len(v3_files)} zarr v3 node(s) were written, "
+            f"e.g. {v3_files[:3]}"
+        )
+
+
+def consolidate_zarr_metadata(store_path: str):
+    """Consolidate the metadata of every element of a written SpatialData store, and of
+    the store itself.
+
+    Each element (images/raw_image, labels/cell_labels, tables/table, ...) is a zarr
+    group that tools such as viewers open as a zarr root of its own, so each gets its
+    own consolidated metadata. The store root is consolidated last so that it covers
+    the updated element metadata. For zarr v2 groups this writes a `.zmetadata` file;
+    for zarr v3 groups zarr stores it in the group's `zarr.json` instead.
+    """
+    import os
+    import warnings
+    import zarr
+
+    with warnings.catch_warnings():
+        # zarr warns that the points/shapes parquet files are not zarr nodes, and
+        # that v3 consolidated metadata is not in the spec: both expected here.
+        warnings.filterwarnings("ignore", message=".*parquet.*")
+        warnings.filterwarnings("ignore", message="Consolidated metadata is currently")
+        root = zarr.open_group(store_path, mode="r")
+        for element_type, type_group in root.groups():
+            for element_name, _ in type_group.groups():
+                element_path = os.path.join(store_path, element_type, element_name)
+                logger.info(f"Consolidating zarr metadata of {element_path}")
+                zarr.consolidate_metadata(element_path)
+        logger.info(f"Consolidating zarr metadata of {store_path}")
+        zarr.consolidate_metadata(store_path)
+
+
 def expand_labels_tiled(labels: np.ndarray, distance: int, tile: int = 4096):
     """Same result as skimage's expand_labels, computed tile by tile to bound memory.
 
@@ -164,6 +233,7 @@ def main(
     cell_props: list = ["label", "bbox"],
     shard_size: int = 8192,
     chunk_size: int = 1024,
+    zarr_format: int = 3,
     # cell_props:list = ['label', 'area', 'intensity_mean', "centroid", "axis_major_length", "axis_minor_length"]
 ):
     # fire passes a single value as a scalar (e.g. `--raw_image_channels_to_save 0`
@@ -178,9 +248,19 @@ def main(
         # "label" is needed to link table rows to cells
         cell_props = ["label"] + cell_props
 
+    # zarr_format=2 writes the whole store as zarr v2, which gives a .zmetadata file
+    # at each zarr root but cannot be sharded.
+    zarr_format = int(zarr_format)
+    if zarr_format not in (2, 3):
+        raise ValueError(f"zarr_format must be 2 or 3, got {zarr_format}")
+    sdata_formats = zarr_v2_formats() if zarr_format == 2 else None
+
     # Images and labels are written as sharded zarr v3: shard_size x shard_size
     # shards of chunk_size x chunk_size chunks (y, x). shard_size <= 0 disables it.
     use_sharding = shard_size > 0
+    if use_sharding and zarr_format == 2:
+        logger.info("zarr v2 does not support sharding; writing images and labels unsharded")
+        use_sharding = False
     if use_sharding and shard_size % chunk_size != 0:
         raise ValueError(
             f"shard_size ({shard_size}) must be a multiple of chunk_size ({chunk_size})"
@@ -388,7 +468,10 @@ def main(
         else contextlib.nullcontext()
     )
     with write_context:
-        sdata.write(out_name)
+        sdata.write(out_name, sdata_formats=sdata_formats)
+    if zarr_format == 2:
+        check_zarr_v2(out_name)
+    consolidate_zarr_metadata(out_name)
 
 
 if __name__ == "__main__":
