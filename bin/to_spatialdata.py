@@ -9,7 +9,7 @@ from spatialdata import SpatialData, rasterize
 from spatialdata.models import ShapesModel, TableModel, PointsModel, Labels2DModel
 from geopandas import GeoDataFrame
 from xarray import DataArray
-from spatialdata.transformations.transformations import Identity
+from spatialdata.transformations.transformations import Identity, Scale
 import pandas as pd
 import anndata
 from shapely import from_wkt, from_geojson, MultiPoint, MultiPolygon
@@ -20,6 +20,8 @@ from skimage.segmentation import expand_labels
 from skimage.measure import regionprops_table, regionprops, find_contours
 
 from collections.abc import Mapping
+import contextlib
+import functools
 from types import MappingProxyType
 from typing import Any
 import logging
@@ -28,25 +30,120 @@ logging.basicConfig(level=logging.INFO)
 
 logger = logging.getLogger(__name__)
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 
 def load_shapemodel(cells: str):
-    with open(cells, "r") as f:
-        if cells.endswith(".wkt"):
-            multipoly = from_wkt(f.read())
-        elif cells.endswith(".geojson"):
-            multipoly = from_geojson(f.read())
-    if isinstance(multipoly, MultiPolygon) or isinstance(multipoly, GeometryCollection):
-        ids, polys = zip(
-            *{i + 1: poly for i, poly in enumerate(list(multipoly.geoms))}.items()
-        )
-        df = pd.DataFrame({"instance_id": ids, "geometry": polys})
-        df["instance_id"] = df["instance_id"].astype(int)
-        df.index.name = None
-        return ShapesModel.parse(GeoDataFrame(df))
+    if cells.endswith(".wkt"):
+        loader = from_wkt
+    elif cells.endswith(".geojson"):
+        loader = from_geojson
     else:
-        raise ValueError("Please provide a wkt file with multipolygon geometry")
+        raise ValueError(
+            f"Cell file format not recognized: {cells}. Please provide a .wkt or .geojson file"
+        )
+    with open(cells, "r") as f:
+        geometry = loader(f.read())
+
+    if isinstance(geometry, Polygon):
+        polys = [geometry]
+    elif isinstance(geometry, (MultiPolygon, GeometryCollection)):
+        polys = list(geometry.geoms)
+    else:
+        raise ValueError(
+            f"Cell file must contain a Polygon, MultiPolygon or GeometryCollection "
+            f"of polygons, got {geometry.geom_type}"
+        )
+    # Non-polygon members cannot be rasterized; dropping them would break the
+    # instance_id <-> label correspondence below, so refuse the file instead.
+    non_polygons = [
+        i for i, p in enumerate(polys) if not isinstance(p, (Polygon, MultiPolygon))
+    ]
+    if non_polygons:
+        raise ValueError(
+            f"{len(non_polygons)} of {len(polys)} cell geometries are not polygons "
+            f"(first at positions {non_polygons[:5]}, types "
+            f"{sorted({polys[i].geom_type for i in non_polygons})})"
+        )
+
+    ids = np.arange(1, len(polys) + 1)
+    # Index by instance_id so the shapes can be annotated by the table directly.
+    # The rasterized label values equal instance_id: rasterize assigns
+    # (sorted index position + 1), and this index is 1..n ascending.
+    df = GeoDataFrame({"instance_id": ids, "geometry": polys}, index=ids)
+    return ShapesModel.parse(df)
+
+
+def zarr_supports_sharding() -> bool:
+    """Sharding needs zarr v3 (spatialdata >= 0.7 writes raster data as zarr v3)."""
+    import zarr
+
+    return int(zarr.__version__.split(".")[0]) >= 3
+
+
+@contextlib.contextmanager
+def sharded_raster_writes(shard_size: int, chunk_size: int):
+    """Make SpatialData.write() store images and labels as sharded zarr v3.
+
+    spatialdata has no option for this, so its write_image/write_labels are wrapped
+    while the write runs to pass `storage_options` on to ome-zarr. ome-zarr then
+    rechunks the dask array to the shard shape, so each dask task writes whole
+    shards (no concurrent writes to one shard). Images are (c, y, x) and get one
+    channel per chunk; labels are (y, x).
+
+    This relies on spatialdata internals (SpatialData.write_element importing
+    write_image/write_labels from spatialdata._io at call time); checked with
+    spatialdata 0.9.0. Recheck after upgrading spatialdata.
+    """
+    import spatialdata._io as sdio
+
+    image_options = {
+        "shards": (1, shard_size, shard_size),
+        "chunks": (1, chunk_size, chunk_size),
+    }
+    label_options = {
+        "shards": (shard_size, shard_size),
+        "chunks": (chunk_size, chunk_size),
+    }
+    original_write_image, original_write_labels = sdio.write_image, sdio.write_labels
+
+    def with_storage_options(write_fn, options):
+        @functools.wraps(write_fn)
+        def wrapped(*args, storage_options=None, **kwargs):
+            return write_fn(
+                *args, storage_options=storage_options or dict(options), **kwargs
+            )
+
+        return wrapped
+
+    sdio.write_image = with_storage_options(original_write_image, image_options)
+    sdio.write_labels = with_storage_options(original_write_labels, label_options)
+    try:
+        yield
+    finally:
+        sdio.write_image, sdio.write_labels = (
+            original_write_image,
+            original_write_labels,
+        )
+
+
+def expand_labels_tiled(labels: np.ndarray, distance: int, tile: int = 4096):
+    """Same result as skimage's expand_labels, computed tile by tile to bound memory.
+
+    A pixel is claimed only by cells within `distance` of it, so expanding each
+    tile together with a `distance`-pixel border and keeping the tile's own pixels
+    gives the full-image result (up to tie-breaking between equidistant cells).
+    """
+    out = np.empty_like(labels)
+    height, width = labels.shape
+    for y0 in range(0, height, tile):
+        for x0 in range(0, width, tile):
+            y1, x1 = min(y0 + tile, height), min(x0 + tile, width)
+            ya, xa = max(0, y0 - distance), max(0, x0 - distance)
+            yb, xb = min(height, y1 + distance), min(width, x1 + distance)
+            expanded = expand_labels(labels[ya:yb, xa:xb], distance)
+            out[y0:y1, x0:x1] = expanded[y0 - ya : y1 - ya, x0 - xa : x1 - xa]
+    return out
 
 
 def main(
@@ -54,7 +151,7 @@ def main(
     cells: str,
     registered_image: str,
     out_name: str,
-    pixelsize: int = 1,
+    pixelsize: float = 1,
     y_col: str = "y_int",
     x_col: str = "x_int",
     feature_col: str = "feature_name",
@@ -65,8 +162,39 @@ def main(
     imread_kwargs: Mapping[str, Any] = MappingProxyType({}),
     save_label_img: bool = False,
     cell_props: list = ["label", "bbox"],
+    shard_size: int = 8192,
+    chunk_size: int = 1024,
     # cell_props:list = ['label', 'area', 'intensity_mean', "centroid", "axis_major_length", "axis_minor_length"]
 ):
+    # fire passes a single value as a scalar (e.g. `--raw_image_channels_to_save 0`
+    # gives an int, `--cell_props area` a str) and "a,b" as a tuple: normalise to lists.
+    if isinstance(raw_image_channels_to_save, (int, str)):
+        raw_image_channels_to_save = [raw_image_channels_to_save]
+    raw_image_channels_to_save = [int(c) for c in raw_image_channels_to_save]
+    if isinstance(cell_props, str):
+        cell_props = [cell_props]
+    cell_props = list(cell_props)
+    if "label" not in cell_props:
+        # "label" is needed to link table rows to cells
+        cell_props = ["label"] + cell_props
+
+    # Images and labels are written as sharded zarr v3: shard_size x shard_size
+    # shards of chunk_size x chunk_size chunks (y, x). shard_size <= 0 disables it.
+    use_sharding = shard_size > 0
+    if use_sharding and shard_size % chunk_size != 0:
+        raise ValueError(
+            f"shard_size ({shard_size}) must be a multiple of chunk_size ({chunk_size})"
+        )
+    if use_sharding and not zarr_supports_sharding():
+        logger.warning(
+            "Installed zarr does not support sharding (needs zarr v3); "
+            "writing images and labels unsharded"
+        )
+        use_sharding = False
+
+    # Prefix for the CSV outputs; avoids writing them to out_name itself when it
+    # does not end in ".sdata"
+    out_prefix = out_name[: -len(".sdata")] if out_name.endswith(".sdata") else out_name
 
     raw_image = imread(registered_image, **imread_kwargs)[raw_image_channels_to_save]
     raw_image = DataArray(raw_image, dims=("c", "y", "x"))
@@ -119,66 +247,118 @@ def main(
     )
     sdata["raw_image"] = raw_image_parsed
 
+    # rasterize returns a float64 (1, y, x) image: convert once to a 2D int32
+    # label image and free the float copy.
+    lab_img = np.asarray(cell_labels.data[0]).astype(np.int32)
+    del cell_labels
+
     logger.info("Assigning spots to cells")
     if expansion_in_pixels > 0:
-        lab_img = expand_labels(np.array(cell_labels.data), expansion_in_pixels)
-        mask = np.squeeze(lab_img).astype(np.int32)
+        lab_img = expand_labels_tiled(lab_img, expansion_in_pixels)
         expanded_polys = {}
-        for prop in regionprops(mask):
+        for prop in regionprops(lab_img):
             r0, c0, r1, c1 = prop.bbox
-            r0p = max(0, r0 - 1); c0p = max(0, c0 - 1)
-            r1p = min(mask.shape[0], r1 + 1); c1p = min(mask.shape[1], c1 + 1)
-            contours = find_contours((mask[r0p:r1p, c0p:c1p] == prop.label).astype(np.uint8), level=0.5)
+            r0p = max(0, r0 - 1)
+            c0p = max(0, c0 - 1)
+            r1p = min(lab_img.shape[0], r1 + 1)
+            c1p = min(lab_img.shape[1], c1 + 1)
+            contours = find_contours(
+                (lab_img[r0p:r1p, c0p:c1p] == prop.label).astype(np.uint8), level=0.5
+            )
             if not contours:
                 continue
             contour = max(contours, key=len)
-            expanded_polys[prop.label] = Polygon([(c[1] + c0p, c[0] + r0p) for c in contour])
+            # find_contours puts pixel i at coordinate i; rasterize and the input
+            # polygons treat pixel i as covering [i, i + 1), so shift by half a pixel.
+            expanded_polys[prop.label] = Polygon(
+                [(c[1] + c0p + 0.5, c[0] + r0p + 0.5) for c in contour]
+            )
         ids = sorted(expanded_polys.keys())
-        expanded_df = GeoDataFrame({"instance_id": ids, "geometry": [expanded_polys[i] for i in ids]})
+        expanded_df = GeoDataFrame(
+            {"instance_id": ids, "geometry": [expanded_polys[i] for i in ids]},
+            index=ids,
+        )
         sdata["cell_shapes_expanded"] = ShapesModel.parse(expanded_df)
-    else:
-        lab_img = np.array(cell_labels.data)
+
+    # Only load the raw image into memory when an intensity-based property needs it
+    needs_intensity = any(
+        "intensity" in prop or "weighted" in prop for prop in cell_props
+    )
     props_dict = regionprops_table(
-        np.squeeze(lab_img).astype(np.int32),
-        intensity_image=np.array(raw_image).transpose(1, 2, 0),
+        lab_img,
+        intensity_image=(
+            np.asarray(raw_image).transpose(1, 2, 0) if needs_intensity else None
+        ),
         properties=cell_props,
     )
     props_df = pd.DataFrame(props_dict)
     props_df = props_df[props_df["label"] != 0]
-    props_df.to_csv(out_name.replace(".sdata", "_cell_props.csv"))
+    # Name table rows by cell label so that e.g. adata["42"] is cell 42
+    props_df.index = props_df["label"].astype(str).to_numpy()
+    props_df.to_csv(f"{out_prefix}_cell_props.csv")
+
+    n_lost = len(cell_shape) - len(props_df)
+    if n_lost > 0:
+        logger.warning(
+            f"{n_lost} of {len(cell_shape)} cell polygons have no pixels in the label "
+            "image (fully overlapped by another cell or smaller than a pixel) and are "
+            "not in the table"
+        )
+    if expansion_in_pixels > 0 and len(expanded_polys) < len(props_df):
+        logger.warning(
+            f"{len(props_df) - len(expanded_polys)} cells have no outline in "
+            "cell_shapes_expanded"
+        )
 
     if save_label_img:
         sdata["cell_labels"] = Labels2DModel.parse(
-            np.squeeze(lab_img).astype(np.int32),
-            scale_factors=[2, 2, 2, 2],
+            lab_img,
+            dims=("y", "x"),
+            scale_factors=[2, 2, 2, 2] if multiscale_image else None,
             transformations={"global": Identity()},
         )
 
-    cell_ids = lab_img[
-        0,
-        (spots[y_col] / pixelsize).astype(int),
-        (spots[x_col] / pixelsize).astype(int),
-    ]
-    spots["cell_id"] = cell_ids.astype(int)
+    # Spots outside the label image (or with NaN coordinates) are assigned to
+    # background (0) instead of wrapping around or raising an IndexError.
+    ys = np.floor(spots[y_col].to_numpy(dtype=float) / pixelsize)
+    xs = np.floor(spots[x_col].to_numpy(dtype=float) / pixelsize)
+    height, width = lab_img.shape[-2:]
+    in_bounds = (ys >= 0) & (ys < height) & (xs >= 0) & (xs < width)
+    n_out_of_bounds = int((~in_bounds).sum())
+    if n_out_of_bounds:
+        logger.warning(
+            f"{n_out_of_bounds} spots fall outside the image and are assigned to background"
+        )
+    cell_ids = np.zeros(len(spots), dtype=int)
+    cell_ids[in_bounds] = lab_img[ys[in_bounds].astype(int), xs[in_bounds].astype(int)]
+    spots["cell_id"] = cell_ids
 
     logger.info("Create count matrix")
     count_matrix = spots.pivot_table(
         index="cell_id", columns=feature_col, aggfunc="size", fill_value=0
     )
     count_matrix = count_matrix.drop(count_matrix[count_matrix.index == 0].index)
-    count_matrix["num_cells"] = np.max(lab_img)
-    count_matrix["num_spots"] = spots.shape[0]
-    count_matrix.to_csv(out_name.replace(".sdata", "_count_matrix.csv"))
-
-    props_df_intersect = props_df[props_df["label"].isin(count_matrix.index)]
+    # Keep every cell, including those with no transcripts assigned (filled with 0 counts)
+    count_matrix = count_matrix.reindex(props_df["label"].values, fill_value=0)
+    # Summary columns go to the CSV only, not into the expression matrix
+    count_matrix.assign(num_cells=len(props_df), num_spots=spots.shape[0]).to_csv(
+        f"{out_prefix}_count_matrix.csv"
+    )
 
     logger.info("Construct anndata object")
-    adata = anndata.AnnData(X=count_matrix.values, obs=props_df_intersect)
+    adata = anndata.AnnData(X=count_matrix.values, obs=props_df)
 
-    REGION = "cell_labels"
+    # The table annotates the label image when it is saved; otherwise the shapes
+    # whose ids match the labels used for spot assignment.
+    if save_label_img:
+        REGION = "cell_labels"
+    elif expansion_in_pixels > 0:
+        REGION = "cell_shapes_expanded"
+    else:
+        REGION = "cell_shapes"
     REGION_KEY = "region"
     instance_key = "instance_id"
-    adata.obs[instance_key] = adata.obs.index.astype(int)
+    adata.obs[instance_key] = props_df["label"].astype(int).to_numpy()
     adata.var_names = count_matrix.columns
     adata.var_names_make_unique()
     adata.obs[REGION_KEY] = REGION
@@ -187,16 +367,28 @@ def main(
         adata, region=REGION, region_key=REGION_KEY, instance_key=instance_key
     )
 
+    # Spot coordinates are kept as given (pixelsize units); the transformation
+    # maps them onto the image/label pixel grid used for the assignment above.
+    points_transformation = (
+        Identity()
+        if pixelsize == 1
+        else Scale([1 / pixelsize, 1 / pixelsize], axes=("x", "y"))
+    )
     points = PointsModel.parse(
         spots,
         coordinates={"x": x_col, "y": y_col},
         feature_key=feature_col,
-        # instance_key=instance_key,
-        transformations={"global": Identity()},
+        transformations={"global": points_transformation},
     )
     sdata["transcripts"] = points
     sdata["table"] = table
-    sdata.write(out_name)
+    write_context = (
+        sharded_raster_writes(shard_size, chunk_size)
+        if use_sharding
+        else contextlib.nullcontext()
+    )
+    with write_context:
+        sdata.write(out_name)
 
 
 if __name__ == "__main__":

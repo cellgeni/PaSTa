@@ -7,7 +7,7 @@
         "sanger-cellgeni": {
           "imaging/cellpose": {
             "branch": "develop",
-            "git_sha": "2107017ee52361c8a11c924e5669eaf4b6a49b22",
+            "git_sha": "63393c7696729b85d7003003119711b222da70f9",
             "installed_by": ["tiled_segmentation"]
           },
           "imaging/concatenatewkts": {
@@ -17,7 +17,7 @@
           },
           "imaging/deepcell": {
             "branch": "develop",
-            "git_sha": "45c25ab87fd5a3d2243b20a1e06fc34835c74a59",
+            "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
             "installed_by": ["tiled_segmentation"]
           },
           "imaging/extractpeakprofile": {
@@ -27,17 +27,17 @@
           },
           "imaging/generatetiles": {
             "branch": "develop",
-            "git_sha": "786a78363e8e46721bc9a4a95111a83e5c3fec3c",
+            "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
             "installed_by": ["tiled_segmentation", "tiled_spotiflow"]
           },
           "imaging/instanseg": {
             "branch": "develop",
-            "git_sha": "45c25ab87fd5a3d2243b20a1e06fc34835c74a59",
+            "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
             "installed_by": ["tiled_segmentation"]
           },
           "imaging/mergeoutlines": {
             "branch": "develop",
-            "git_sha": "87187ee59e0d2cbb790bc1c46b28e79950aad43e",
+            "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
             "installed_by": ["tiled_segmentation"]
           },
           "imaging/mergepeaks": {
@@ -47,7 +47,7 @@
           },
           "imaging/microaligner": {
             "branch": "develop",
-            "git_sha": "eb9b34563279363acd2a6f38fe75a43658ceb0e8",
+            "git_sha": "7d164bce3c2e008dbd995e121f0abde8cb6f6c03",
             "installed_by": ["microaligner_registration"]
           },
           "imaging/postcode": {
@@ -57,12 +57,12 @@
           },
           "imaging/stardist": {
             "branch": "develop",
-            "git_sha": "45c25ab87fd5a3d2243b20a1e06fc34835c74a59",
+            "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
             "installed_by": ["tiled_segmentation"]
           },
           "imaging/tiledspotiflow": {
             "branch": "develop",
-            "git_sha": "e020ecfe340a0b22a0aad36db6ffa631dd0a3275",
+            "git_sha": "18e0aed08e5819981777bb4c808f286ff68eb3c3",
             "installed_by": ["tiled_spotiflow"]
           },
           "omero/importsegmentation": {
@@ -100,18 +100,18 @@
       "subworkflows": {
         "sanger-cellgeni": {
           "microaligner_registration": {
-            "branch": "main",
-            "git_sha": "16d631eb9cd8180d6381c609374fbf3f52f4dfda",
+            "branch": "develop",
+            "git_sha": "9cd50754c83065e2c1e4632d73521b457e51901d",
             "installed_by": ["subworkflows"]
           },
           "tiled_segmentation": {
             "branch": "develop",
-            "git_sha": "362d941052ce681feadd891da300ada01b03a1cf",
+            "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
             "installed_by": ["subworkflows"]
           },
           "tiled_spotiflow": {
             "branch": "develop",
-            "git_sha": "362d941052ce681feadd891da300ada01b03a1cf",
+            "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
             "installed_by": ["subworkflows"]
           },
           "valis_registration": {
