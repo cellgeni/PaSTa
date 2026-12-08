@@ -76,10 +76,9 @@
             "installed_by": ["modules"]
           },
           "postcode/preprocess": {
-            "branch": "main",
-            "git_sha": "c29b053baf73f9f9af68da13c6d8cb4383f222e0",
-            "installed_by": ["modules"],
-            "patch": "modules/sanger-cellgeni/postcode/preprocess/postcode-preprocess.diff"
+            "branch": "develop",
+            "git_sha": "c0fd11d3d0561b18ad409e5eb56254c0050d634a",
+            "installed_by": ["modules"]
           },
           "spatial/generatevitessceconfig": {
             "branch": "develop",

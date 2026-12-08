@@ -9,11 +9,11 @@ from avg_spot_profile import main as average_spot_profiles
 import logging
 
 import os
+from starfish.types import Axes
 from codebook_qc import (
     load_tabular_codebook,
     qc_codebook,
     to_starfish_codebook,
-    filter_columns_by_regex,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -108,6 +108,10 @@ def decode(
         out_reformatted_profile (str): name of the output reformatted profile file
         readouts_csv (str, optional): csv file with table which describes link between cycle-channels and readouts
         R (int): Number of rounds. Defaults to None.
+        channel_orders (list): per image channel within a cycle, its 1-based position
+            on the decoded channel axis; 0 drops it (e.g. DAPI). Used for both the
+            profile and an ISS-like codebook. Default [0,1,2,3,4]: 5 channels per
+            cycle, channel 0 (DAPI) dropped, codes 1-4. Codes 0-3 without DAPI: [1,2,3,4].
 
     Returns:
         pd.DataFrame: A pandas DataFrame containing the decoded spots and their locations.
@@ -116,31 +120,11 @@ def decode(
     codebook = load_tabular_codebook(tabular_codebook, codebook_code_col)
     qc_codebook(codebook, codebook_code_col, coding_col_prefix)
 
-    # Channels per round can't be inferred from the code digits alone (e.g. a
-    # 2-channel selector code and a single-channel binary-presence code both
-    # only ever use digits {0, 1}) - derive it from the codebook's own coding
-    # columns instead, the same ones qc_codebook already validated against.
-    n_channel = None
-    if not is_merfish:
-        n_round = codebook[codebook_code_col].str.len().max()
-        n_coding_cols = filter_columns_by_regex(codebook, coding_col_prefix).shape[1]
-        assert n_coding_cols % n_round == 0, (
-            f"Number of coding columns ({n_coding_cols}) is not a multiple of "
-            f"the code length ({n_round}) - cannot infer channels per round."
-        )
-        n_channel = n_coding_cols // n_round
-
-    starfish_book = to_starfish_codebook(
-        codebook,
-        target_col=codebook_targer_col,
-        code_col=codebook_code_col,
-        is_merfish=is_merfish,
-        n_channel=n_channel,
-    )
-    starfish_book.to_json(out_starfish_codebook)
-
+    # channel_orders describes the channel layout once, for both the profile
+    # (reorder_profile) and the ISS-like codebook (to_starfish_codebook).
+    # A 2D profile (n_cycles * n_channels, N) is reshaped with it; a 3D profile
+    # (N, C, R) is taken to be in decoded channel order already.
     spot_profile = np.load(profile)
-
     if len(spot_profile.shape) == 2 and R:
         reordered_profile = reorder_profile(
             spot_profile, channel_orders=channel_orders, n_cycles=R
@@ -154,7 +138,33 @@ def decode(
         )
     else:
         processed_spot_profile = reordered_profile
-    # Convert codebook_arr to the form of barcodes_0123_str
+
+    starfish_book = to_starfish_codebook(
+        codebook,
+        target_col=codebook_targer_col,
+        code_col=codebook_code_col,
+        is_merfish=is_merfish,
+        channel_orders=channel_orders,
+    )
+
+    # The decoder needs the codebook and the profile to have the same
+    # (channel, round) shape: fail here with a readable message rather than
+    # with a tensor-size error in POSTCODE_DECODE.
+    n_profile_ch, n_profile_rounds = processed_spot_profile.shape[1:]
+    n_book_ch = starfish_book.sizes[Axes.CH.value]
+    n_book_rounds = starfish_book.sizes[Axes.ROUND.value]
+    assert (n_book_ch, n_book_rounds) == (n_profile_ch, n_profile_rounds), (
+        f"Codebook is {n_book_ch} channels x {n_book_rounds} rounds but the profile "
+        f"handed to the decoder is {n_profile_ch} channels x {n_profile_rounds} rounds "
+        f"(shape {processed_spot_profile.shape}). "
+        + (
+            "Check readouts_csv against the codebook's readouts."
+            if is_merfish
+            else f"Check channel_orders={list(channel_orders)} and R={R}."
+        )
+    )
+
+    starfish_book.to_json(out_starfish_codebook)
     np.save(out_reformatted_profile, processed_spot_profile)
 
 
