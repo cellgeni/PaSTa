@@ -2,7 +2,7 @@ process TO_SPATIALDATA {
     tag "${meta.id}"
     label 'process_medium'
 
-    container "quay.io/bioinfotongli/spatialdata:0.2.2"
+    container "quay.io/cellgeni/spatialdata:0.9.0-spatialdata-io0.7.2"
     publishDir params.out_dir + "/spatialdata", mode: 'copy'
 
     input:
@@ -13,9 +13,6 @@ process TO_SPATIALDATA {
     tuple val(meta), path("${prefix}_count_matrix.csv"), optional: true
     tuple val(meta), path("${prefix}_cell_props.csv"), optional: true
     path "versions.yml", emit: versions
-
-    when:
-    task.ext.when == null || task.ext.when
 
     script:
     def args = task.ext.args ?: ''
@@ -32,7 +29,7 @@ process TO_SPATIALDATA {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        : \$(/opt/conda/bin/python ${workflow.projectDir}/bin/to_spatialdata.py version))
+        to_spatialdata: \$(/opt/conda/bin/python ${workflow.projectDir}/bin/to_spatialdata.py version)
     END_VERSIONS
     """
 
@@ -44,7 +41,7 @@ process TO_SPATIALDATA {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        : \$(/opt/conda/bin/python ${workflow.projectDir}/bin/to_spatialdata.py version))
+        to_spatialdata: \$(/opt/conda/bin/python ${workflow.projectDir}/bin/to_spatialdata.py version)
     END_VERSIONS
     """
 }
