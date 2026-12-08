@@ -1,17 +1,49 @@
-import itertools
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# Copyright (c) 2025 Wellcome Sanger Institute
 
+import torch
+from tqdm import tqdm
+from pyro.distributions import MultivariateNormal
 import numpy as np
 import pandas as pd
+from starfish.core.codebook.codebook import Codebook
 import pyro
-import torch
-from pyro import poutine
-from pyro.distributions import Categorical, constraints, MultivariateNormal
-from pyro.infer import config_enumerate, infer_discrete, SVI, TraceEnum_ELBO
-from pyro.infer.autoguide import AutoDelta
-from pyro.optim import Adam
-from tqdm import tqdm
 
-assert pyro.__version__.startswith("1")
+import fire
+
+import itertools
+
+# import pysnooper
+
+
+def e_step(data, w, theta, sigma, N, K, print_training_progress):
+    # data = torch.clamp(data, min=0)  # Ensure no negative values before log10
+    # A spot with a NaN feature (e.g. from an edge case in upstream normalization)
+    # would otherwise crash log_prob's strict support check before the "nan" class
+    # handling below ever runs. Swap in a dummy finite row to compute through, then
+    # re-NaN that spot's probabilities so it's still correctly routed to "nan".
+    nan_rows = torch.isnan(data).any(dim=1)
+    safe_data = torch.where(nan_rows.unsqueeze(1), torch.zeros_like(data), data)
+    class_probs = torch.ones(N, K)
+    for k in tqdm(range(K), disable=not print_training_progress):
+        dist = MultivariateNormal(theta[k], sigma)
+        class_probs[:, k] = w[k] * torch.exp(dist.log_prob(safe_data))
+    if nan_rows.any():
+        class_probs[nan_rows, :] = float("nan")
+    class_prob_norm = class_probs.div(torch.sum(class_probs, dim=1, keepdim=True))
+    # class_prob_norm[torch.isnan(class_prob_norm)] = 0
+    return class_prob_norm
+
+
+def barcodes_01_from_channels(barcodes_1234, C, R):
+    K = barcodes_1234.shape[0]
+    barcodes_01 = np.ones((K, C, R))
+    for b in range(K):
+        barcodes_01[b, :, :] = 1 * np.transpose(
+            barcodes_1234[b, :].reshape(R, 1) == np.arange(1, C + 1)
+        )
+    return barcodes_01
 
 
 # auxiliary functions required for decoding
@@ -25,53 +57,6 @@ def torch_format(numpy_array):
     )
 
 
-def barcodes_01_from_channels(barcodes_1234, C, R):
-    K = barcodes_1234.shape[0]
-    barcodes_01 = np.ones((K, C, R))
-    for b in range(K):
-        barcodes_01[b, :, :] = 1 * np.transpose(
-            barcodes_1234[b, :].reshape(R, 1) == np.arange(1, C + 1)
-        )
-    return barcodes_01
-
-
-def kronecker_product(tr, tc):
-    tr_height, tr_width = tr.size()
-    tc_height, tc_width = tc.size()
-    out_height = tr_height * tc_height
-    out_width = tr_width * tc_width
-    tiled_tc = tc.repeat(tr_height, tr_width)
-    expanded_tr = (
-        tr.unsqueeze(2)
-        .unsqueeze(3)
-        .repeat(1, tc_height, tc_width, 1)
-        .view(out_height, out_width)
-    )
-    return expanded_tr * tiled_tc
-
-
-def chol_sigma_from_vec(sigma_vec, D):
-    L = torch.zeros(D, D)
-    L[torch.tril(torch.ones(D, D)) == 1] = sigma_vec
-    return torch.mm(L, torch.t(L))
-
-
-def e_step(data, w, theta, sigma, N, K, print_training_progress):
-    class_probs = torch.ones(N, K)
-    if print_training_progress:
-        for k in tqdm(range(K)):
-            dist = MultivariateNormal(theta[k], sigma)
-            class_probs[:, k] = w[k] * torch.exp(dist.log_prob(data))
-    else:
-        for k in range(K):
-            dist = MultivariateNormal(theta[k], sigma)
-            class_probs[:, k] = w[k] * torch.exp(dist.log_prob(data))
-
-    class_prob_norm = class_probs.div(torch.sum(class_probs, dim=1, keepdim=True))
-    # class_prob_norm[torch.isnan(class_prob_norm)] = 0
-    return class_prob_norm
-
-
 def mat_sqrt(A, D):
     try:
         U, S, V = torch.svd(A + 1e-3 * A.mean() * torch.rand(D, D))
@@ -80,191 +65,61 @@ def mat_sqrt(A, D):
     S_sqrt = torch.sqrt(S)
     return torch.mm(torch.mm(U, torch.diag(S_sqrt)), V.t())
 
-
-def map_states(data, N, D, C, R, K, codes, batch_size=None, temperature=0):
-    inferred_model = infer_discrete(
-        poutine.replay(
-            model_constrained_tensor,
-            trace=poutine.trace(auto_guide).get_trace(data, N, D, C, R, K, codes),
-        ),
-        temperature=temperature,
-        first_available_dim=-2,
-    )
-    trace = poutine.trace(inferred_model).get_trace(data, N, D, C, R, K, codes)
-    return trace.nodes["z"]["value"]
-
-
-@config_enumerate
-def model_constrained_tensor(data, N, D, C, R, K, codes, batch_size=None):
-    w = pyro.param("weights", torch.ones(K) / K, constraint=constraints.simplex)
-
-    # using tensor sigma
-    sigma_ch_v = pyro.param("sigma_ch_v", torch.eye(C)[np.tril_indices(C, 0)])
-    sigma_ch = chol_sigma_from_vec(sigma_ch_v, C)
-    sigma_ro_v = pyro.param("sigma_ro_v", torch.eye(D)[np.tril_indices(R, 0)])
-    sigma_ro = chol_sigma_from_vec(sigma_ro_v, R)
-    sigma = kronecker_product(sigma_ro, sigma_ch)
-
-    # codes_tr_v = pyro.param('codes_tr_v', 3 * torch.ones(1, D), constraint=constraints.positive)
-    codes_tr_v = pyro.param(
-        "codes_tr_v", 3 * torch.ones(1, D), constraint=constraints.greater_than(1.0)
-    )
-    codes_tr_consts_v = pyro.param("codes_tr_consts_v", -1 * torch.ones(1, D))
-
-    theta = torch.matmul(codes * codes_tr_v + codes_tr_consts_v, mat_sqrt(sigma, D))
-
-    with pyro.plate("data", N, batch_size) as batch:
-        z = pyro.sample("z", Categorical(w))
-        pyro.sample("obs", MultivariateNormal(theta[z], sigma), obs=data[batch])
+    # def map_states(data, N, D, C, R, K, codes, batch_size=None, temperature=0):
+    #     inferred_model = infer_discrete(
+    #         poutine.replay(
+    #             model_constrained_tensor,
+    #             trace=poutine.trace(auto_guide).get_trace(data, N, D, C, R, K, codes),
+    #         ),
+    #         temperature=temperature,
+    #         first_available_dim=-2,
+    #     )
+    #     trace = poutine.trace(inferred_model).get_trace(data, N, D, C, R, K, codes)
+    #     return trace.nodes["z"]["value"]
 
 
-auto_guide = AutoDelta(
-    poutine.block(
-        model_constrained_tensor,
-        expose=[
-            "weights",
-            "codes_tr_v",
-            "codes_tr_consts_v",
-            "sigma_ch_v",
-            "sigma_ro_v",
-        ],
-    )
-)
-
-
-def train(
-    svi, num_iterations, data, N, D, C, R, K, codes, print_training_progress, batch_size
-):
-    pyro.clear_param_store()
-    losses = []
-    if print_training_progress:
-        for j in tqdm(range(num_iterations)):
-            loss = svi.step(data, N, D, C, R, K, codes, batch_size)
-            losses.append(loss)
-    else:
-        for j in range(num_iterations):
-            loss = svi.step(data, N, D, C, R, K, codes, batch_size)
-            losses.append(loss)
-    return losses
-
-
-# input - output decoding function
-def decoding_function(
-    spots,
-    barcodes_01,
-    num_iter=60,
-    batch_size=15000,
-    up_prc_to_remove=99.95,
+# @pysnooper.snoop()
+def fit(
+    model_params_and_losses_path,
+    print_training_progress=True,
     modify_bkg_prior=True,  # should be False when there is a lot of background
     # signal (eg pixel-wise decoding, a lot of noisy
     # boundary tiles)
-    estimate_bkg=True,
-    estimate_additional_barcodes=None,  # controls adding
-    # additional barcodes
-    # during parameter
-    # estimation
     add_remaining_barcodes_prior=0.05,  # after model is estimated, infeasible
     # barcodes are used in the e-step with
     # given prior
-    print_training_progress=True,
-    set_seed=1,
 ):
-    # INPUT:
-    # spots: a numpy array of dim N x C x R (number of spots x coding channels x rounds);
-    # barcodes_01: a numpy array of dim K x C x R (number of barcodes x coding channels x rounds)
-    # OUTPUT:
-    # 'class_probs': posterior probabilities computed via e-step
-    # 'class_ind': indices of different barcode classes (genes / background / infeasible / nan)
-    # 'params': estimated model parameters
-    # 'norm_const': constants used for normalization of spots prior to model fitting
+    params = torch.load(model_params_and_losses_path, weights_only=False)
+    try:
+        w_star = params["w_star"]
+        sigma_star = params["sigma_star"]
+        sigma_ro_star = params["sigma_ro_star"]
+        sigma_ch_star = params["sigma_ch_star"]
+        theta_star = params["theta_star"]
+        codes_tr_consts_v_star = params["codes_tr_consts_v_star"]
+        codes_tr_v_star = params["codes_tr_v_star"]
+        losses = params["losses"]
+        K = params["K"]
+        C = params["C"]
+        D = params["D"]
+        R = params["R"]
+        N = params["N"]
+        codes = params["codes"]
+        data_norm = params["data_norm"]
 
-    # if cuda available, runs on gpu
-    torch.set_default_tensor_type("torch.FloatTensor")
-
-    N = spots.shape[0]
-    if N == 0:
-        print("There are no spots to decode.")
-        return
-    C = spots.shape[1]
-    R = spots.shape[2]
-    K = barcodes_01.shape[0]
-    D = C * R
-    data = torch_format(spots)
-    codes = torch_format(barcodes_01)
-
-    # include background / any additional barcode in codebook
-    if estimate_bkg:
-        bkg_ind = codes.shape[0]
-        codes = torch.cat((codes, torch.zeros(1, D)))
-    else:
-        bkg_ind = np.empty((0,), dtype=np.int32)
-    if np.any(estimate_additional_barcodes is not None):
-        inf_ind = codes.shape[0] + np.arange(estimate_additional_barcodes.shape[0])
-        codes = torch.cat((codes, torch_format(estimate_additional_barcodes)))
-    else:
-        inf_ind = np.empty((0,), dtype=np.int32)
-
-    # normalize spot values
-    ind_keep = (
-        np.where(
-            np.sum(
-                data.cpu().numpy()
-                < np.percentile(data.cpu().numpy(), up_prc_to_remove, axis=0),
-                axis=1,
-            )
-            == D
-        )[0]
-        if up_prc_to_remove < 100
-        else np.arange(0, N)
-    )
-    s = torch.tensor(np.percentile(data[ind_keep, :].cpu().numpy(), 60, axis=0))
-    max_s = torch.tensor(np.percentile(data[ind_keep, :].cpu().numpy(), 99.9, axis=0))
-    min_s = torch.min(data[ind_keep, :], dim=0).values
-    log_add = (s**2 - max_s * min_s) / (max_s + min_s - 2 * s)
-    log_add = torch.max(
-        -torch.min(data[ind_keep, :], dim=0).values + 1e-10, other=log_add.float()
-    )
-    data_log = torch.log10(data + log_add)
-    data_log_mean = data_log[ind_keep, :].mean(dim=0, keepdim=True)
-    data_log_std = data_log[ind_keep, :].std(dim=0, keepdim=True)
-    data_norm = (data_log - data_log_mean) / data_log_std  # column-wise normalization
-
-    # model training:
-    optim = Adam({"lr": 0.085, "betas": [0.85, 0.99]})
-    svi = SVI(
-        model_constrained_tensor,
-        auto_guide,
-        optim,
-        loss=TraceEnum_ELBO(max_plate_nesting=1),
-    )
-    pyro.set_rng_seed(set_seed)
-    losses = train(
-        svi,
-        num_iter,
-        data_norm[ind_keep, :],
-        len(ind_keep),
-        D,
-        C,
-        R,
-        codes.shape[0],
-        codes,
-        print_training_progress,
-        min(len(ind_keep), batch_size),
-    )
-    # collect estimated parameters
-    w_star = pyro.param("weights").detach()
-    sigma_ch_v_star = pyro.param("sigma_ch_v").detach()
-    sigma_ro_v_star = pyro.param("sigma_ro_v").detach()
-    sigma_ro_star = chol_sigma_from_vec(sigma_ro_v_star, R)
-    sigma_ch_star = chol_sigma_from_vec(sigma_ch_v_star, C)
-    sigma_star = kronecker_product(sigma_ro_star, sigma_ch_star)
-    codes_tr_v_star = pyro.param("codes_tr_v").detach()
-    codes_tr_consts_v_star = pyro.param("codes_tr_consts_v").detach()
-    theta_star = torch.matmul(
-        codes * codes_tr_v_star + codes_tr_consts_v_star, mat_sqrt(sigma_star, D)
-    )
+        bkg_ind = params["bkg_ind"]
+        inf_ind = params["inf_ind"]
+        estimate_bkg = params["estimate_bkg"]
+    except KeyError as e:
+        raise KeyError(
+            f"Missing key in model parameters: {e}. Ensure the model parameters file is correct."
+        )
 
     # computing class probabilities with appropriate prior probabilities
+    if w_star is None or not isinstance(w_star, torch.Tensor) or len(w_star.shape) != 1:
+        raise ValueError(
+            "w_star must be a 1-dimensional torch.Tensor and cannot be None."
+        )
     if modify_bkg_prior and w_star.shape[0] > K:
         # making sure that the K barcode classes have higher prior in case there are more than K
         # classes
@@ -275,6 +130,7 @@ def decoding_function(
     else:
         w_star_mod = w_star
 
+    codes_inf = np.empty((0, D))
     if add_remaining_barcodes_prior > 0:
         # all possible barcodes
         barcodes_1234 = np.array(
@@ -292,6 +148,12 @@ def decoding_function(
             if np.where(np.all(codes_inf == r, axis=1))[0].shape[0] != 0:
                 i = np.reshape(np.where(np.all(codes_inf == r, axis=1)), (1,))[0]
                 codes_inf = np.delete(codes_inf, i, axis=0)
+        if codes_inf.shape[0] == 0:
+            # every possible barcode is already a codebook or background code
+            # (e.g. one channel per round, where the only candidate is all-on):
+            # nothing to add, and splitting the prior over 0 codes divides by zero
+            print("no remaining barcodes to add; skipping add_remaining_barcodes_prior")
+    if add_remaining_barcodes_prior > 0 and codes_inf.shape[0] > 0:
         if not estimate_bkg:
             bkg_ind = codes_cpu.shape[0]
             inf_ind = np.append(
@@ -301,6 +163,7 @@ def decoding_function(
             inf_ind = np.append(
                 inf_ind, codes_cpu.shape[0] + np.arange(codes_inf.shape[0])
             )
+        print(inf_ind.shape)
         codes_inf = torch.tensor(codes_inf).float()
         alpha = 1 - add_remaining_barcodes_prior
         w_star_all = torch.cat(
@@ -335,6 +198,9 @@ def decoding_function(
             print_training_progress,
         )
 
+    print(inf_ind, inf_ind.shape, class_probs_star.shape)
+    print(class_probs_star)
+
     # collapsing added barcodes
     class_probs_star_s = torch.cat(
         (
@@ -349,7 +215,7 @@ def decoding_function(
         ),
         dim=1,
     )
-    inf_ind_s = inf_ind[0]
+    inf_ind_s = inf_ind[0] if len(inf_ind) > 0 else None
     # adding another class if there are NaNs
     nan_spot_ind = torch.unique(
         (torch.isnan(class_probs_star_s)).nonzero(as_tuple=False)[:, 0]
@@ -382,17 +248,14 @@ def decoding_function(
         "codes_tr_v_star": codes_tr_v_star.cpu(),
         "losses": losses,
     }
-    norm_const = {
-        "log_add": log_add,
-        "data_log_mean": data_log_mean,
-        "data_log_std": data_log_std,
-    }
 
     return {
+        # 'class_probs': A numpy array of shape (N, number_of_classes) where each row contains
+        # the posterior probabilities for each class (e.g., genes, background, infeasible, NaN)
+        # for a given spot.
         "class_probs": class_probs,
         "class_ind": class_ind,
         "params": torch_params,
-        "norm_const": norm_const,
     }
 
 
@@ -473,3 +336,89 @@ def heatmap_pattern(decoded_df, name, grid=150, thr=0.7, plot_probs=True):
         coords_u, coords_c = np.unique(coords, axis=0, return_counts=True)
         H[coords_u[:, 0], coords_u[:, 1]] = coords_c
     return H
+
+
+def predict(
+    model_file_path,
+    spot_locations_path,
+    starfish_codebook_path,
+    decoded_spots_df_path,
+    decoded_spots_ome_tif_path=None,
+    seed: int = 1,
+    append_Z: bool = True,
+):
+    pyro.set_rng_seed(seed)
+    starfish_book = Codebook.open_json(starfish_codebook_path)
+    codebook_arr = np.array(starfish_book).transpose(0, 2, 1)
+    gene_list = np.array(starfish_book.target)
+    # Convert codebook_arr to the form of barcodes_0123_str
+    codebook_barcodes = ["".join(map(str, row.flatten())) for row in codebook_arr]
+    spot_locations = pd.read_csv(spot_locations_path)
+    # Named lookup, not positional unpacking - spot_locations may carry extra columns
+    # (e.g. a real z_int for a 3D caller) that .max().values would otherwise include,
+    # breaking the fixed (Y, X) = 2-tuple this line assumes.
+    Y, X = spot_locations[["y_int", "x_int"]].max().values
+    probs = fit(model_file_path)
+    other_types = [
+        "infeasible",
+        "background",
+        "nan",
+    ]
+    df_class_names = np.concatenate((gene_list, other_types))
+    df_class_codes = np.concatenate((codebook_barcodes, other_types))
+    decoded_spots_df = decoding_output_to_dataframe(
+        probs, df_class_names, df_class_codes
+    )
+    decoded_df_s = pd.concat([decoded_spots_df, spot_locations.reset_index()], axis=1)
+    if append_Z and "z_int" not in decoded_df_s.columns:
+        # Only fill in a placeholder when spot_locations didn't already carry a real
+        # z_int column (true 2D callers of this module) - previously this unconditionally
+        # overwrote a real z_int with 0 whenever the caller's spot_locations file did
+        # include one (e.g. a 3D pipeline), silently discarding real z data.
+        decoded_df_s["z_int"] = 0
+    decoded_df_s.to_csv(decoded_spots_df_path, index=False)
+
+    if decoded_spots_ome_tif_path is not None:
+        from aicsimageio.writers import OmeTiffWriter
+
+        types = decoded_spots_df.Name.unique()
+        celltype_maps = {}
+        for t in tqdm(types):
+            prob_map = np.zeros([Y + 1, X + 1], dtype=np.float16)
+            sub_df = decoded_df_s[decoded_df_s.Name == t]
+            np.add.at(
+                prob_map,
+                (sub_df["y_int"].values, sub_df["x_int"].values),
+                sub_df["Probability"].values,
+            )
+            celltype_maps[t] = prob_map
+        stack = np.array([m for m in celltype_maps.values()])
+        # Keep original zero pixels in the stack
+        zero_pixel_mask = np.all(stack == 0, axis=0)
+
+        # Perform one-hot detection
+        one_hot_stack = np.zeros_like(stack, dtype=np.float16)
+        max_indices = np.argmax(stack, axis=0)
+        np.put_along_axis(one_hot_stack, max_indices[np.newaxis, ...], 1, axis=0)
+
+        # Ensure zero pixels remain zero in one_hot_stack
+        one_hot_stack[:, zero_pixel_mask] = 0
+        channel_names = list(celltype_maps.keys())
+        OmeTiffWriter.save(
+            one_hot_stack.astype(np.uint8),
+            decoded_spots_ome_tif_path,
+            dim_order="CYX",
+            channel_names=channel_names,
+        )
+
+
+def version():
+    return "0.0.1"
+
+
+if __name__ == "__main__":
+    options = {
+        "version": version,
+        "run": predict,
+    }
+    fire.Fire(options)

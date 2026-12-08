@@ -163,14 +163,17 @@ Example:
 
 ```groovy
 process {
-  withName: IMAGING_POSTCODE {
+  withName: POSTCODE_PREPROCESS {
+    ext.args = "--codebook_targer_col Gene --codebook_code_col Code --coding_col_prefix 'Readout_*'"
+  }
+
+  withName: POSTCODE_DECODE {
     memory = { 20.GB * task.attempt }
-    ext.args = "--codebook_target_col Gene --codebook_code_col Code --coding_col_prefix 'Readout_*' --min_prob 0.95"
   }
 
   withName: TO_SPATIALDATA {
     memory = { 20.GB * task.attempt }
-    ext.args = "--feature_col 'Name' --expansion_in_pixels 30 --save_label_img False"
+    ext.args = "--feature_col 'Name' --expansion_in_pixels 30 --save_label_img False --min_prob 0.95"
   }
 }
 ```
@@ -246,8 +249,8 @@ Override module arguments in a Nextflow config file with `ext.args`:
 
 ```groovy
 process {
-  withName: IMAGING_POSTCODE {
-    ext.args = "--codebook_target_col Gene --codebook_code_col Code"
+  withName: POSTCODE_PREPROCESS {
+    ext.args = "--codebook_targer_col Gene --codebook_code_col Code"
   }
 }
 ```

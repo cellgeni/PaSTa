@@ -50,11 +50,6 @@
             "git_sha": "7d164bce3c2e008dbd995e121f0abde8cb6f6c03",
             "installed_by": ["microaligner_registration"]
           },
-          "imaging/postcode": {
-            "branch": "main",
-            "git_sha": "16d631eb9cd8180d6381c609374fbf3f52f4dfda",
-            "installed_by": ["modules"]
-          },
           "imaging/stardist": {
             "branch": "develop",
             "git_sha": "82b79854f415cca302af34fd470853d1ccef878e",
@@ -69,6 +64,22 @@
             "branch": "develop",
             "git_sha": "a6f71f51bf4868888d90d9e14a18b6809e021b0a",
             "installed_by": ["modules"]
+          },
+          "postcode/decode": {
+            "branch": "main",
+            "git_sha": "c29b053baf73f9f9af68da13c6d8cb4383f222e0",
+            "installed_by": ["modules"]
+          },
+          "postcode/postprocess": {
+            "branch": "main",
+            "git_sha": "c29b053baf73f9f9af68da13c6d8cb4383f222e0",
+            "installed_by": ["modules"]
+          },
+          "postcode/preprocess": {
+            "branch": "main",
+            "git_sha": "c29b053baf73f9f9af68da13c6d8cb4383f222e0",
+            "installed_by": ["modules"],
+            "patch": "modules/sanger-cellgeni/postcode/preprocess/postcode-preprocess.diff"
           },
           "spatial/generatevitessceconfig": {
             "branch": "develop",

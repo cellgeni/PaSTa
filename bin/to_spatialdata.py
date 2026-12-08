@@ -234,6 +234,8 @@ def main(
     shard_size: int = 8192,
     chunk_size: int = 1024,
     zarr_format: int = 3,
+    min_prob: float = None,
+    prob_col: str = "Probability",
     # cell_props:list = ['label', 'area', 'intensity_mean', "centroid", "axis_major_length", "axis_minor_length"]
 ):
     # fire passes a single value as a scalar (e.g. `--raw_image_channels_to_save 0`
@@ -302,6 +304,19 @@ def main(
         spots[feature_col] = "spot"
     else:
         raise ValueError("Format not recognized. Please provide a csv, tsv or wkt file")
+
+    # Decoders such as PoSTcode report a probability per spot: keep only confident ones
+    if min_prob is not None:
+        if prob_col in spots.columns:
+            n_spots = len(spots)
+            spots = spots[spots[prob_col] > float(min_prob)].reset_index(drop=True)
+            logger.info(
+                f"Kept {len(spots)} of {n_spots} spots with {prob_col} > {min_prob}"
+            )
+        else:
+            logger.warning(
+                f"min_prob is set but transcripts have no '{prob_col}' column; not filtering"
+            )
 
     required_columns = {y_col, x_col, feature_col}
     missing_columns = required_columns.difference(spots.columns)

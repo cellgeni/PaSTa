@@ -5,7 +5,9 @@ include { MICRO_ALIGNER_REGISTRATION                         } from '../subworkf
 include { TILED_SEGMENTATION                                 } from '../subworkflows/sanger-cellgeni/tiled_segmentation/main'
 include { TILED_SPOTIFLOW                                    } from '../subworkflows/sanger-cellgeni/tiled_spotiflow/main'
 include { IMAGING_EXTRACTPEAKPROFILE as EXTRACT_PEAK_PROFILE } from '../modules/sanger-cellgeni/imaging/extractpeakprofile/main'
-include { IMAGING_POSTCODE as POSTCODE                       } from '../modules/sanger-cellgeni/imaging/postcode/main'
+include { POSTCODE_PREPROCESS                                } from '../modules/sanger-cellgeni/postcode/preprocess/main'
+include { POSTCODE_DECODE                                    } from '../modules/sanger-cellgeni/postcode/decode/main'
+include { POSTCODE_POSTPROCESS                               } from '../modules/sanger-cellgeni/postcode/postprocess/main'
 include { TO_SPATIALDATA                                     } from '../modules/local/to_spatialdata'
 include { SPATIAL_GENERATEVITESSCECONFIG                     } from '../modules/sanger-cellgeni/spatial/generatevitessceconfig/main'
 include { SPATIALDATA_EXPORTOMEROTABLE                       } from '../modules/sanger-cellgeni/spatialdata/exportomerotable/main'
@@ -94,10 +96,15 @@ workflow EXTRACT_AND_DECODE {
                 file(readouts, checkIfExists: false, type: 'file'),
             ]
         }
-    POSTCODE(EXTRACT_PEAK_PROFILE.out.peak_profile.join(codebook).join(n_cycle))
+    peak_profile = EXTRACT_PEAK_PROFILE.out.peak_profile.map { meta, profile, _locations -> [meta, profile] }
+    peak_locations = EXTRACT_PEAK_PROFILE.out.peak_profile.map { meta, _profile, locations -> [meta, locations] }
+    // PoSTcode: reformat profile + codebook, train the model, then assign spots
+    POSTCODE_PREPROCESS(peak_profile.join(codebook).join(n_cycle))
+    POSTCODE_DECODE(POSTCODE_PREPROCESS.out.for_decoding.join(peak_locations))
+    POSTCODE_POSTPROCESS(POSTCODE_DECODE.out.model_params_and_losses.join(peak_locations))
     // Contrsuct the spatial data object
     TO_SPATIALDATA(
-        POSTCODE.out.decoded_peaks.combine(TILED_SEGMENTATION.out.geojson, by: 0).combine(image_stack, by: 0)
+        POSTCODE_POSTPROCESS.out.decoded_profile.combine(TILED_SEGMENTATION.out.geojson, by: 0).combine(image_stack, by: 0)
     )
     SPATIALDATA_EXPORTOMEROTABLE(TO_SPATIALDATA.out.spatialdata)
     if (params.importsegmentation) {
