@@ -110,6 +110,7 @@ Example image-series params:
 chs_to_call_peaks: [1]
 registration_method: microaligner
 segmentation_method: CELLPOSE
+cell_diameters: [30]
 
 codebook:
   - [
@@ -134,6 +135,7 @@ Example image-stack params:
 ```yaml
 chs_to_call_peaks: [1]
 segmentation_method: CELLPOSE
+cell_diameters: [30]
 
 n_cycle_int:
   - [{ id: sample_1 }, 7]
