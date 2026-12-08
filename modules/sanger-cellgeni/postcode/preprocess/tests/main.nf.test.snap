@@ -1,0 +1,247 @@
+{
+    "merfish - npy - 1": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "merfish_1"
+                        },
+                        "merfish_1_reformatted_profile.npy:md5,1767337178874628135d325468822e8a",
+                        "merfish_1_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ],
+                "for_decoding": [
+                    [
+                        {
+                            "id": "merfish_1"
+                        },
+                        "merfish_1_reformatted_profile.npy:md5,1767337178874628135d325468822e8a",
+                        "merfish_1_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ]
+            }
+        ],
+        "timestamp": "2026-05-27T13:31:29.471118762",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.0"
+        }
+    },
+    "merfish - npy - 100000": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "merfish_100000"
+                        },
+                        "merfish_100000_reformatted_profile.npy:md5,45f2e67209caf00d01113dc3802c8519",
+                        "merfish_100000_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ],
+                "for_decoding": [
+                    [
+                        {
+                            "id": "merfish_100000"
+                        },
+                        "merfish_100000_reformatted_profile.npy:md5,45f2e67209caf00d01113dc3802c8519",
+                        "merfish_100000_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ]
+            }
+        ],
+        "timestamp": "2026-05-27T13:32:05.67140545",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.0"
+        }
+    },
+    "ISS - cartana, 1-based codes, DAPI dropped (default channel_orders)": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "iss_cartana"
+                        },
+                        "iss_cartana_reformatted_profile.npy:md5,4fbba7eb04a3d71f2b88affd982a59c6",
+                        "iss_cartana_starfish_codebook.json:md5,23b399a7a4b9d83f04c35d241da9187f"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ],
+                "for_decoding": [
+                    [
+                        {
+                            "id": "iss_cartana"
+                        },
+                        "iss_cartana_reformatted_profile.npy:md5,4fbba7eb04a3d71f2b88affd982a59c6",
+                        "iss_cartana_starfish_codebook.json:md5,23b399a7a4b9d83f04c35d241da9187f"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-08T21:48:03.050529252",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.0"
+        }
+    },
+    "merfish - npy - 5000": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "merfish_5000"
+                        },
+                        "merfish_5000_reformatted_profile.npy:md5,ee3dc5826c11d393aaf813b08026c5c2",
+                        "merfish_5000_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ],
+                "for_decoding": [
+                    [
+                        {
+                            "id": "merfish_5000"
+                        },
+                        "merfish_5000_reformatted_profile.npy:md5,ee3dc5826c11d393aaf813b08026c5c2",
+                        "merfish_5000_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ]
+            }
+        ],
+        "timestamp": "2026-05-27T13:31:53.708650593",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.0"
+        }
+    },
+    "ISS - npy - stub": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_reformatted_profile.npy:md5,d41d8cd98f00b204e9800998ecf8427e",
+                        "test_starfish_codebook.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ],
+                "for_decoding": [
+                    [
+                        {
+                            "id": "test"
+                        },
+                        "test_reformatted_profile.npy:md5,d41d8cd98f00b204e9800998ecf8427e",
+                        "test_starfish_codebook.json:md5,d41d8cd98f00b204e9800998ecf8427e"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ]
+            }
+        ],
+        "timestamp": "2026-05-27T13:32:28.187030794",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.0"
+        }
+    },
+    "merfish - npy - 200": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "merfish_200"
+                        },
+                        "merfish_200_reformatted_profile.npy:md5,5a3d1b515873ce5fb3a85cde34c1bad2",
+                        "merfish_200_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ],
+                "for_decoding": [
+                    [
+                        {
+                            "id": "merfish_200"
+                        },
+                        "merfish_200_reformatted_profile.npy:md5,5a3d1b515873ce5fb3a85cde34c1bad2",
+                        "merfish_200_starfish_codebook.json:md5,846c498cb0b5363e5fcfa44e94bf60b7"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ]
+            }
+        ],
+        "timestamp": "2026-05-27T13:31:41.324554152",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.0"
+        }
+    },
+    "ISS - 0-based codes, no DAPI (channel_orders [1,2,3,4])": {
+        "content": [
+            {
+                "0": [
+                    [
+                        {
+                            "id": "iss_zerobased"
+                        },
+                        "iss_zerobased_reformatted_profile.npy:md5,4fbba7eb04a3d71f2b88affd982a59c6",
+                        "iss_zerobased_starfish_codebook.json:md5,23b399a7a4b9d83f04c35d241da9187f"
+                    ]
+                ],
+                "1": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ],
+                "for_decoding": [
+                    [
+                        {
+                            "id": "iss_zerobased"
+                        },
+                        "iss_zerobased_reformatted_profile.npy:md5,4fbba7eb04a3d71f2b88affd982a59c6",
+                        "iss_zerobased_starfish_codebook.json:md5,23b399a7a4b9d83f04c35d241da9187f"
+                    ]
+                ],
+                "versions": [
+                    "versions.yml:md5,ad284653cc22f871f71feac1079eea85"
+                ]
+            }
+        ],
+        "timestamp": "2026-12-08T21:48:12.31440349",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.0"
+        }
+    }
+}

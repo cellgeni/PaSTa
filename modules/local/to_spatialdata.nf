@@ -20,7 +20,7 @@ process TO_SPATIALDATA {
     out_name = "${prefix}.sdata"
     """
     export NUMBA_CACHE_DIR=/tmp/numba_cache
-    /opt/conda/bin/python ${workflow.projectDir}/bin/to_spatialdata.py run \\
+    python ${workflow.projectDir}/bin/to_spatialdata.py run \\
         --transcripts ${transcripts} \\
         --cells ${cells} \\
         --out_name ${out_name} \\
@@ -29,19 +29,18 @@ process TO_SPATIALDATA {
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        to_spatialdata: \$(/opt/conda/bin/python ${workflow.projectDir}/bin/to_spatialdata.py version)
+        to_spatialdata: \$(python ${workflow.projectDir}/bin/to_spatialdata.py version)
     END_VERSIONS
     """
 
     stub:
-    def args = task.ext.args ?: ''
     prefix = task.ext.prefix ?: "${meta.id}"
     """
     touch ${prefix}.sdata
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        to_spatialdata: \$(/opt/conda/bin/python ${workflow.projectDir}/bin/to_spatialdata.py version)
+        to_spatialdata: \$(python ${workflow.projectDir}/bin/to_spatialdata.py version)
     END_VERSIONS
     """
 }
