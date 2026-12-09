@@ -246,7 +246,6 @@ Profiles defined in `nextflow.config`:
   `imaging` queue
 - `docker`: run in Docker containers
 - `singularity`: run in Singularity containers
-- `tiger` and `cub`: work-in-progress GPU queue presets. They don't work yet.
 
 Profiles can be combined, for example `-profile lsf,singularity`.
 
@@ -303,7 +302,6 @@ Modules and subworkflows are organised under:
 - `modules/sanger-cellgeni/` and `subworkflows/sanger-cellgeni/`: shared
   modules installed from [cellgeni/nf-modules](https://github.com/cellgeni/nf-modules)
   and tracked in `modules.json`
-- `subworkflows/local/`: pipeline-specific subworkflows
 
 Many of the shared modules have nf-test tests in their `tests/` directories.
 Run one with:
