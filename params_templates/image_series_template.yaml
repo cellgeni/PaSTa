@@ -1,7 +1,11 @@
 cell_diameters: [30]
 chs_to_call_peaks: [1]
 registration_method: "microaligner" # or valis
-referece_channel: "blue_20x"
+reference_channel: "blue_20x" # MicroAligner: name of the registration channel
+# segmentation_method: CELLPOSE # or STARDIST, INSTANSEG, DEEPCELL
+# Optional, for registration_method valis:
+# ch_channel_names_json:
+#   - [id: id, "channel_names.json"]
 codebook:
   - [
       id: id,

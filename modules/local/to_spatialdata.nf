@@ -3,15 +3,14 @@ process TO_SPATIALDATA {
     label 'process_medium'
 
     container "quay.io/cellgeni/spatialdata:0.9.0-spatialdata-io0.7.2"
-    publishDir params.out_dir + "/spatialdata", mode: 'copy'
 
     input:
     tuple val(meta), path(transcripts), path(cells), path(registered_image)
 
     output:
     tuple val(meta), path("${out_name}"), emit: spatialdata
-    tuple val(meta), path("${prefix}_count_matrix.csv"), optional: true
-    tuple val(meta), path("${prefix}_cell_props.csv"), optional: true
+    tuple val(meta), path("${prefix}_count_matrix.csv"), emit: count_matrix, optional: true
+    tuple val(meta), path("${prefix}_cell_props.csv"), emit: cell_props, optional: true
     path "versions.yml", emit: versions
 
     script:
@@ -35,8 +34,9 @@ process TO_SPATIALDATA {
 
     stub:
     prefix = task.ext.prefix ?: "${meta.id}"
+    out_name = "${prefix}.sdata"
     """
-    touch ${prefix}.sdata
+    mkdir -p ${out_name}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":

@@ -1,11 +1,568 @@
 cff-version: 1.2.0
-message: "If you use this repo, please cite it"
+message: "If you use this repo, please cite it, together with the tools it builds on (listed under references)."
 authors:
 - family-names: "LI"
   given-names: "Tong"
   orcid: "https://orcid.org/0000-0002-8240-4476"
-title: "A nextflow pipeline to run the end-to-end image-based in-situ sequencing decoding and RNAScope-like analysis"
+title: "PaSTa: a Nextflow pipeline for end-to-end image-based spatial transcriptomics analysis (formerly Image-ST)"
+repository-code: "https://github.com/cellgeni/PaSTa"
 version: 0.1.1
 date-released: 2024-08-18
 license: MIT
 url: "https://workflowhub.eu/workflows/1841?version=1"
+references:
+  # ---------------------------------------------------------------------------
+  # Workflow framework and containers
+  # ---------------------------------------------------------------------------
+  - type: article
+    title: "Nextflow enables reproducible computational workflows"
+    authors:
+      - family-names: "Di Tommaso"
+        given-names: "Paolo"
+      - family-names: "Chatzou"
+        given-names: "Maria"
+      - family-names: "Floden"
+        given-names: "Evan W."
+      - family-names: "Prieto Barja"
+        given-names: "Pablo"
+      - family-names: "Palumbo"
+        given-names: "Emilio"
+      - family-names: "Notredame"
+        given-names: "Cedric"
+    journal: "Nature Biotechnology"
+    volume: 35
+    start: 316
+    end: 319
+    year: 2017
+    doi: "10.1038/nbt.3820"
+
+  - type: article
+    title: "The nf-core framework for community-curated bioinformatics pipelines"
+    authors:
+      - family-names: "Ewels"
+        given-names: "Philip A."
+      - family-names: "Peltzer"
+        given-names: "Alexander"
+      - family-names: "Fillinger"
+        given-names: "Sven"
+      - family-names: "Patel"
+        given-names: "Harshil"
+      - family-names: "Alneberg"
+        given-names: "Johannes"
+      - family-names: "Wilm"
+        given-names: "Andreas"
+      - family-names: "Garcia"
+        given-names: "Maxime Ulysse"
+      - family-names: "Di Tommaso"
+        given-names: "Paolo"
+      - family-names: "Nahnsen"
+        given-names: "Sven"
+    journal: "Nature Biotechnology"
+    volume: 38
+    start: 276
+    end: 278
+    year: 2020
+    doi: "10.1038/s41587-020-0439-x"
+
+  - type: article
+    title: "Singularity: Scientific containers for mobility of compute"
+    authors:
+      - family-names: "Kurtzer"
+        given-names: "Gregory M."
+      - family-names: "Sochat"
+        given-names: "Vanessa"
+      - family-names: "Bauer"
+        given-names: "Michael W."
+    journal: "PLOS ONE"
+    volume: 12
+    issue: "5"
+    start: e0177459
+    year: 2017
+    doi: "10.1371/journal.pone.0177459"
+
+  # ---------------------------------------------------------------------------
+  # Image registration
+  # ---------------------------------------------------------------------------
+  - type: software
+    title: "MicroAligner: image registration (alignment) software for large microscopy images"
+    authors:
+      - family-names: "Vaskivskyi"
+        given-names: "Vasyl"
+    repository-code: "https://github.com/VasylVaskivskyi/microaligner"
+    license: GPL-3.0
+
+  - type: article
+    title: "Virtual alignment of pathology image series for multi-gigapixel whole slide images"
+    authors:
+      - family-names: "Gatenbee"
+        given-names: "Chandler D."
+      - family-names: "Baker"
+        given-names: "Ann-Marie"
+      - family-names: "Prabhakaran"
+        given-names: "Sandhya"
+      - family-names: "Swinyard"
+        given-names: "Ottilie"
+      - family-names: "Slebos"
+        given-names: "Robbert J. C."
+      - family-names: "Mandal"
+        given-names: "Gunjan"
+      - family-names: "Mulholland"
+        given-names: "Eoghan"
+      - family-names: "Andor"
+        given-names: "Noemi"
+      - family-names: "Marusyk"
+        given-names: "Andriy"
+      - family-names: "Leedham"
+        given-names: "Simon"
+      - family-names: "Conejo-Garcia"
+        given-names: "Jose R."
+      - family-names: "Chung"
+        given-names: "Christine H."
+      - family-names: "Robertson-Tessi"
+        given-names: "Mark"
+      - family-names: "Graham"
+        given-names: "Trevor A."
+      - family-names: "Anderson"
+        given-names: "Alexander R. A."
+    journal: "Nature Communications"
+    volume: 14
+    start: 4502
+    year: 2023
+    doi: "10.1038/s41467-023-40218-9"
+    notes: "VALIS"
+
+  # ---------------------------------------------------------------------------
+  # Cell segmentation
+  # ---------------------------------------------------------------------------
+  - type: article
+    title: "Cellpose: a generalist algorithm for cellular segmentation"
+    authors:
+      - family-names: "Stringer"
+        given-names: "Carsen"
+      - family-names: "Wang"
+        given-names: "Tim"
+      - family-names: "Michaelos"
+        given-names: "Michalis"
+      - family-names: "Pachitariu"
+        given-names: "Marius"
+    journal: "Nature Methods"
+    volume: 18
+    start: 100
+    end: 106
+    year: 2021
+    doi: "10.1038/s41592-020-01018-x"
+
+  - type: article
+    title: "Cellpose-SAM: superhuman generalization for cellular segmentation"
+    authors:
+      - family-names: "Pachitariu"
+        given-names: "Marius"
+      - family-names: "Rariden"
+        given-names: "Michael"
+      - family-names: "Stringer"
+        given-names: "Carsen"
+    journal: "bioRxiv"
+    year: 2025
+    doi: "10.1101/2025.04.28.651001"
+
+  - type: conference-paper
+    title: "Cell Detection with Star-Convex Polygons"
+    authors:
+      - family-names: "Schmidt"
+        given-names: "Uwe"
+      - family-names: "Weigert"
+        given-names: "Martin"
+      - family-names: "Broaddus"
+        given-names: "Coleman"
+      - family-names: "Myers"
+        given-names: "Gene"
+    collection-title: "Medical Image Computing and Computer Assisted Intervention – MICCAI 2018"
+    start: 265
+    end: 273
+    year: 2018
+    doi: "10.1007/978-3-030-00934-2_30"
+    notes: "StarDist"
+
+  - type: article
+    title: "Whole-cell segmentation of tissue images with human-level performance using large-scale data annotation and deep learning"
+    authors:
+      - family-names: "Greenwald"
+        given-names: "Noah F."
+      - family-names: "Miller"
+        given-names: "Geneva"
+      - family-names: "Moen"
+        given-names: "Erick"
+      - family-names: "Kong"
+        given-names: "Alex"
+      - family-names: "Kagel"
+        given-names: "Adam"
+      - family-names: "Dougherty"
+        given-names: "Thomas"
+      - family-names: "Fullaway"
+        given-names: "Christine Camacho"
+      - family-names: "McIntosh"
+        given-names: "Brianna J."
+      - family-names: "Leow"
+        given-names: "Ke Xuan"
+      - family-names: "Schwartz"
+        given-names: "Morgan Sarah"
+      - family-names: "Pavelchek"
+        given-names: "Cole"
+      - family-names: "Cui"
+        given-names: "Sunny"
+      - family-names: "Camplisson"
+        given-names: "Isabella"
+      - family-names: "Bar-Tal"
+        given-names: "Omer"
+      - family-names: "Singh"
+        given-names: "Jaiveer"
+      - family-names: "Fong"
+        given-names: "Mara"
+      - family-names: "Chaudhry"
+        given-names: "Gautam"
+      - family-names: "Abraham"
+        given-names: "Zion"
+      - family-names: "Moseley"
+        given-names: "Jackson"
+      - family-names: "Warshawsky"
+        given-names: "Shiri"
+      - family-names: "Soon"
+        given-names: "Erin"
+      - family-names: "Greenbaum"
+        given-names: "Shirley"
+      - family-names: "Risom"
+        given-names: "Tyler"
+      - family-names: "Hollmann"
+        given-names: "Travis"
+      - family-names: "Bendall"
+        given-names: "Sean C."
+      - family-names: "Keren"
+        given-names: "Leeat"
+      - family-names: "Graf"
+        given-names: "William"
+      - family-names: "Angelo"
+        given-names: "Michael"
+      - family-names: "Van Valen"
+        given-names: "David"
+    journal: "Nature Biotechnology"
+    volume: 40
+    start: 555
+    end: 565
+    year: 2022
+    doi: "10.1038/s41587-021-01094-0"
+    notes: "DeepCell / Mesmer"
+
+  - type: article
+    title: "A novel channel invariant architecture for the segmentation of cells and nuclei in multiplexed images using InstanSeg"
+    authors:
+      - family-names: "Goldsborough"
+        given-names: "Thibaut"
+      - family-names: "O'Callaghan"
+        given-names: "Alan"
+      - family-names: "Inglis"
+        given-names: "Fiona"
+      - family-names: "Leplat"
+        given-names: "Léo"
+      - family-names: "Filby"
+        given-names: "Andrew"
+      - family-names: "Bilen"
+        given-names: "Hakan"
+      - family-names: "Bankhead"
+        given-names: "Peter"
+    journal: "bioRxiv"
+    year: 2024
+    doi: "10.1101/2024.09.04.611150"
+    notes: "InstanSeg"
+
+  # ---------------------------------------------------------------------------
+  # Spot detection and decoding
+  # ---------------------------------------------------------------------------
+  - type: article
+    title: "Spotiflow: accurate and efficient spot detection for fluorescence microscopy with deep stereographic flow regression"
+    authors:
+      - family-names: "Dominguez Mantes"
+        given-names: "Albert"
+      - family-names: "Herrera"
+        given-names: "Antonio"
+      - family-names: "Khven"
+        given-names: "Irina"
+      - family-names: "Schlaeppi"
+        given-names: "Anjalie"
+      - family-names: "Kyriacou"
+        given-names: "Eftychia"
+      - family-names: "Tsissios"
+        given-names: "Georgios"
+      - family-names: "Skoufa"
+        given-names: "Evangelia"
+      - family-names: "Santangeli"
+        given-names: "Luca"
+      - family-names: "Buglakova"
+        given-names: "Elena"
+      - family-names: "Durmus"
+        given-names: "Emine Berna"
+      - family-names: "Manley"
+        given-names: "Suliana"
+      - family-names: "Kreshuk"
+        given-names: "Anna"
+      - family-names: "Arendt"
+        given-names: "Detlev"
+      - family-names: "Aztekin"
+        given-names: "Can"
+      - family-names: "Lingner"
+        given-names: "Joachim"
+      - family-names: "La Manno"
+        given-names: "Gioele"
+      - family-names: "Weigert"
+        given-names: "Martin"
+    journal: "Nature Methods"
+    volume: 22
+    start: 1495
+    end: 1504
+    year: 2025
+    doi: "10.1038/s41592-025-02662-x"
+
+  - type: article
+    title: "PoSTcode: Probabilistic image-based spatial transcriptomics decoder"
+    authors:
+      - family-names: "Gataric"
+        given-names: "Milana"
+      - family-names: "Park"
+        given-names: "Jun Sung"
+      - family-names: "Li"
+        given-names: "Tong"
+      - family-names: "Vaskivskyi"
+        given-names: "Vasyl"
+      - family-names: "Svedlund"
+        given-names: "Jessica"
+      - family-names: "Strell"
+        given-names: "Carina"
+      - family-names: "Roberts"
+        given-names: "Kenny"
+      - family-names: "Nilsson"
+        given-names: "Mats"
+      - family-names: "Yates"
+        given-names: "Lucy R."
+      - family-names: "Bayraktar"
+        given-names: "Omer"
+      - family-names: "Gerstung"
+        given-names: "Moritz"
+    journal: "bioRxiv"
+    year: 2021
+    doi: "10.1101/2021.10.12.464086"
+
+  # ---------------------------------------------------------------------------
+  # Data formats, storage and visualisation
+  # ---------------------------------------------------------------------------
+  - type: article
+    title: "SpatialData: an open and universal data framework for spatial omics"
+    authors:
+      - family-names: "Marconato"
+        given-names: "Luca"
+      - family-names: "Palla"
+        given-names: "Giovanni"
+      - family-names: "Yamauchi"
+        given-names: "Kevin A."
+      - family-names: "Virshup"
+        given-names: "Isaac"
+      - family-names: "Heidari"
+        given-names: "Elyas"
+      - family-names: "Treis"
+        given-names: "Tim"
+      - family-names: "Vierdag"
+        given-names: "Wouter-Michiel"
+      - family-names: "Toth"
+        given-names: "Marcella"
+      - family-names: "Stockhaus"
+        given-names: "Sonja"
+      - family-names: "Shrestha"
+        given-names: "Rahul B."
+      - family-names: "Rombaut"
+        given-names: "Benjamin"
+      - family-names: "Pollaris"
+        given-names: "Lotte"
+      - family-names: "Lehner"
+        given-names: "Laurens"
+      - family-names: "Vöhringer"
+        given-names: "Harald"
+      - family-names: "Kats"
+        given-names: "Ilia"
+      - family-names: "Saeys"
+        given-names: "Yvan"
+      - family-names: "Saka"
+        given-names: "Sinem K."
+      - family-names: "Huber"
+        given-names: "Wolfgang"
+      - family-names: "Gerstung"
+        given-names: "Moritz"
+      - family-names: "Moore"
+        given-names: "Josh"
+      - family-names: "Theis"
+        given-names: "Fabian J."
+      - family-names: "Stegle"
+        given-names: "Oliver"
+    journal: "Nature Methods"
+    volume: 22
+    start: 58
+    end: 62
+    year: 2025
+    doi: "10.1038/s41592-024-02212-x"
+
+  - type: article
+    title: "OME-NGFF: a next-generation file format for expanding bioimaging data-access strategies"
+    authors:
+      - family-names: "Moore"
+        given-names: "Josh"
+      - family-names: "Allan"
+        given-names: "Chris"
+      - family-names: "Besson"
+        given-names: "Sébastien"
+      - family-names: "Burel"
+        given-names: "Jean-Marie"
+      - family-names: "Diel"
+        given-names: "Erin"
+      - family-names: "Gault"
+        given-names: "David"
+      - family-names: "Kozlowski"
+        given-names: "Kevin"
+      - family-names: "Lindner"
+        given-names: "Dominik"
+      - family-names: "Linkert"
+        given-names: "Melissa"
+      - family-names: "Manz"
+        given-names: "Trevor"
+      - family-names: "Moore"
+        given-names: "Will"
+      - family-names: "Pape"
+        given-names: "Constantin"
+      - family-names: "Tischer"
+        given-names: "Christian"
+      - family-names: "Swedlow"
+        given-names: "Jason R."
+    journal: "Nature Methods"
+    volume: 18
+    start: 1496
+    end: 1498
+    year: 2021
+    doi: "10.1038/s41592-021-01326-w"
+
+  - type: article
+    title: "OMERO: flexible, model-driven data management for experimental biology"
+    authors:
+      - family-names: "Allan"
+        given-names: "Chris"
+      - family-names: "Burel"
+        given-names: "Jean-Marie"
+      - family-names: "Moore"
+        given-names: "Josh"
+      - family-names: "Blackburn"
+        given-names: "Colin"
+      - family-names: "Linkert"
+        given-names: "Melissa"
+      - family-names: "Loynton"
+        given-names: "Scott"
+      - family-names: "MacDonald"
+        given-names: "Donald"
+      - family-names: "Moore"
+        given-names: "William J."
+      - family-names: "Neves"
+        given-names: "Carlos"
+      - family-names: "Patterson"
+        given-names: "Andrew"
+      - family-names: "Porter"
+        given-names: "Michael"
+      - family-names: "Tarkowska"
+        given-names: "Aleksandra"
+      - family-names: "Loranger"
+        given-names: "Brian"
+      - family-names: "Avondo"
+        given-names: "Jerome"
+      - family-names: "Lagerstedt"
+        given-names: "Ingvar"
+      - family-names: "Lianas"
+        given-names: "Luca"
+      - family-names: "Leo"
+        given-names: "Simone"
+      - family-names: "Hands"
+        given-names: "Katherine"
+      - family-names: "Hay"
+        given-names: "Ron T."
+      - family-names: "Patwardhan"
+        given-names: "Ardan"
+      - family-names: "Best"
+        given-names: "Christoph"
+      - family-names: "Kleywegt"
+        given-names: "Gerard J."
+      - family-names: "Zanetti"
+        given-names: "Gianluigi"
+      - family-names: "Swedlow"
+        given-names: "Jason R."
+    journal: "Nature Methods"
+    volume: 9
+    start: 245
+    end: 253
+    year: 2012
+    doi: "10.1038/nmeth.1896"
+
+  - type: article
+    title: "Vitessce: integrative visualization of multimodal and spatially resolved single-cell data"
+    authors:
+      - family-names: "Keller"
+        given-names: "Mark S."
+      - family-names: "Gold"
+        given-names: "Ilan"
+      - family-names: "McCallum"
+        given-names: "Chuck"
+      - family-names: "Manz"
+        given-names: "Trevor"
+      - family-names: "Kharchenko"
+        given-names: "Peter V."
+      - family-names: "Gehlenborg"
+        given-names: "Nils"
+    journal: "Nature Methods"
+    volume: 22
+    start: 63
+    end: 67
+    year: 2025
+    doi: "10.1038/s41592-024-02436-x"
+
+  - type: article
+    title: "WebAtlas pipeline for integrated single-cell and spatial transcriptomic data"
+    authors:
+      - family-names: "Li"
+        given-names: "Tong"
+      - family-names: "Horsfall"
+        given-names: "David"
+      - family-names: "Basurto-Lozada"
+        given-names: "Daniela"
+      - family-names: "Roberts"
+        given-names: "Kenny"
+      - family-names: "Prete"
+        given-names: "Martin"
+      - family-names: "Lawrence"
+        given-names: "John E. G."
+      - family-names: "He"
+        given-names: "Peng"
+      - family-names: "Tuck"
+        given-names: "Elisabeth"
+      - family-names: "Moore"
+        given-names: "Josh"
+      - family-names: "Kupcu Yoldas"
+        given-names: "Aybuke"
+      - family-names: "Babalola"
+        given-names: "Kolawole"
+      - family-names: "Hartley"
+        given-names: "Matthew"
+      - family-names: "Ghazanfar"
+        given-names: "Shila"
+      - family-names: "Teichmann"
+        given-names: "Sarah A."
+      - family-names: "Haniffa"
+        given-names: "Muzlifah"
+      - family-names: "Bayraktar"
+        given-names: "Omer Ali"
+    journal: "Nature Methods"
+    volume: 22
+    start: 3
+    end: 5
+    year: 2025
+    doi: "10.1038/s41592-024-02371-x"

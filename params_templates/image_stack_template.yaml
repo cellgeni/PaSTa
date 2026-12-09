@@ -19,9 +19,9 @@ image_stack:
 importsegmentation:
   - [
       "id": mouse,
-      <omero_img_id>:,
-      "wsi-omero-prod-02.internal.sanger.ac.uk",
-      "<spot object name>",
-      "<segmentation object name>",
+      <omero_img_id>, # OMERO image ID (a number)
+      "wsi-omero-prod-02.internal.sanger.ac.uk", # OMERO host
+      "<table name prefix>",
+      "<ROI name prefix>",
       "<folder to save the segmentation zarr>",
     ]

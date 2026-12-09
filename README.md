@@ -1,31 +1,41 @@
-# PaSTa / Image-ST (old name)
+# PaSTa
 
-PaSTa is a Nextflow pipeline for image-based spatial transcriptomics analysis. It
-supports end-to-end processing from microscopy images to decoded transcripts,
-cell segmentation, SpatialData output, and optional Vitessce and OMERO export
-artifacts.
+PaSTa (Pan-spatial transcriptomics analysis) is a Nextflow pipeline for
+image-based spatial transcriptomics. It takes microscopy images through to
+decoded transcripts, cell segmentation and a SpatialData dataset, with optional
+Vitessce and OMERO export.
 
-The pipeline currently targets:
+PaSTa was previously called **Image-ST**. The repository is now
+<https://github.com/cellgeni/PaSTa>.
+
+The pipeline supports:
 
 - in situ sequencing-like encoding
 - MERFISH-like encoding
-- RNAScope-like labelling or peak counting
+- RNAScope-like labelling (peak counting without decoding)
 
-Core analysis steps include image registration, tiled segmentation, spot or peak
-calling with Spotiflow, peak profile extraction, transcript decoding with
-PoSTcode, SpatialData conversion, and optional OMERO table import.
+The main steps are:
+
+1. image registration with MicroAligner or VALIS
+2. tiled cell segmentation with Cellpose, StarDist, InstanSeg or DeepCell (Mesmer)
+3. spot (peak) calling with Spotiflow
+4. peak profile extraction and transcript decoding with PoSTcode
+5. conversion to SpatialData
+6. optional export of cell and transcript tables to OMERO, and Vitessce
+   configuration
 
 ## Requirements
 
-- Nextflow
-- Docker or Singularity
-- Access to the input images and codebook files referenced in the params file
+- Nextflow 26.10 or later, which the `nf-prov` 1.8.0 plugin needs. The
+  version is enforced in `nextflow.config`.
+- Docker or Singularity/Apptainer
+- Access to the input images and codebook files named in the params file
+- Internet access when the pipeline starts, because it loads the
+  [nf-core institutional configs](https://github.com/nf-core/configs)
 
-Install Nextflow from the official documentation:
-<https://www.nextflow.io/docs/latest/getstarted.html>
+Installation guides:
 
-Container runtime installation guides:
-
+- Nextflow: <https://www.nextflow.io/docs/latest/install.html>
 - Docker: <https://docs.docker.com/get-docker/>
 - Singularity/Apptainer: <https://apptainer.org/docs/>
 
@@ -34,8 +44,8 @@ Container runtime installation guides:
 Clone the repository:
 
 ```bash
-git clone https://github.com/cellgeni/Image-ST.git
-cd Image-ST
+git clone https://github.com/cellgeni/PaSTa.git
+cd PaSTa
 ```
 
 Copy one of the parameter templates and edit it for your data:
@@ -54,8 +64,7 @@ nextflow run . \
   -resume
 ```
 
-For HPC runs, replace the profile list with the profiles that match your
-environment, for example:
+On the Sanger farm, use the LSF and Singularity profiles:
 
 ```bash
 nextflow run . \
@@ -70,45 +79,60 @@ nextflow run . \
 
 Select the workflow with `--workflow`.
 
-| Workflow | Use case | Main input parameter |
+| Workflow | Input parameter | What it runs |
 | --- | --- | --- |
-| `decoding_image_series` | Separated per-cycle images, one file per imaging cycle, that need registration before decoding | `images` |
-| `decoding_image_stack` | Stacked multi-cycle images, with all cycles in one image stack, for decoding | `image_stack` |
-| `peak_counting_image_series` | Peak counting from separated image files | `images` |
-| `peak_counting_image_stack` | Peak counting from stacked images | `image_stack` |
+| `decoding_image_series` | `images` | Registers separate per-cycle images (MicroAligner or VALIS), then segments, calls peaks, decodes with PoSTcode and writes SpatialData, OMERO tables and a Vitessce config |
+| `decoding_image_stack` | `image_stack` | Same as above, but starts from one multi-cycle stack per sample, so no registration is run |
+| `peak_counting_image_series` | `images` | Registers samples that have more than one image with MicroAligner, then segments, calls peaks and writes SpatialData. A sample with a single image (for example RNAScope-like data) is used as it is. There is no decoding |
+| `peak_counting_image_stack` | `image_stack` | Segments, calls peaks and writes SpatialData from one stack per sample. There is no registration or decoding |
 
 ## Parameter Files
 
 Use the templates in `params_templates/` as starting points:
 
-- `image_series_template.yaml`: separated per-cycle image files
-- `image_stack_template.yaml`: stacked multi-cycle image files
-- `template_RNAscope.yaml`: RNAScope-like peak counting input
+- `image_series_template.yaml`: separate per-cycle image files
+- `image_stack_template.yaml`: stacked multi-cycle image files, with optional
+  OMERO import
+- `template_RNAscope.yaml`: RNAScope-like peak counting
 
-Typical parameters:
+For RNAScope-like data with many images, `bin/generate_RNAScope_params_yaml.py`
+writes an `images` entry for every file that matches a glob, with each file
+name as its sample ID:
 
-| Parameter | Used by | Purpose | Example |
+```bash
+python bin/generate_RNAScope_params_yaml.py "/path/to/images/*.ome.tif" --out_name params.yaml
+```
+
+### Parameters
+
+| Parameter | Used by | Purpose | Default / example |
 | --- | --- | --- | --- |
-| `workflow` | all runs | Selects the pipeline entry point | `decoding_image_series` |
-| `images` | image-series workflows | Sample IDs and separated per-cycle image paths | `[[{ id: sample_1 }, ["cycle1.ome.tif", "cycle2.ome.tif"]]]` |
-| `image_stack` | image-stack workflows | Sample IDs and stacked multi-cycle image paths | `[[{ id: sample_1 }, "multi_cycle_stack.ome.tif"]]` |
-| `codebook` | decoding workflows | Codebook and readout reference files | `[[{ id: sample_1 }, "codebook.xlsx", "./dummy.txt"]]` |
-| `chs_to_call_peaks` | peak calling | Channel indexes used for peak calling | `[1, 2]` |
-| `segmentation_method` | segmentation | Segmentation module to use | `CELLPOSE` |
-| `registration_method` | image-series decoding | Registration method for separated images | `microaligner` or `valis` |
-| `n_cycle_int` | image-stack decoding | Number of imaging cycles in each stack | `[[{ id: sample_1 }, 7]]` |
-| `cell_diameters` | segmentation | Expected cell diameter values for tiled segmentation | `[30]` |
-| `http_base_url` | Vitessce config | Base URL used when generating Vitessce configs | `http://webatlas.cog.sanger.ac.uk/s3` |
-| `importsegmentation` | optional OMERO import | OMERO image and table metadata for importing cells and transcripts | `[[{ id: sample_1 }, 12345, "omero.example.org", "spots", "cells", "./omero_zarr"]]` |
+| `workflow` | all runs | Selects the workflow (see above) | required |
+| `images` | `*_image_series` | Sample IDs and per-cycle image paths | `[[{ id: sample_1 }, ["cycle1.ome.tif", "cycle2.ome.tif"]]]` |
+| `image_stack` | `*_image_stack` | Sample IDs and stacked multi-cycle image paths | `[[{ id: sample_1 }, "multi_cycle_stack.ome.tif"]]` |
+| `codebook` | decoding | Codebook and readout files per sample. Use a placeholder such as `./dummy.txt` for the readout file if the data is not MERFISH-like | `[[{ id: sample_1 }, "codebook.xlsx", "./dummy.txt"]]` |
+| `n_cycle_int` | `decoding_image_stack` | Number of imaging cycles in each stack. For image series this is taken from the number of images | `[[{ id: sample_1 }, 7]]` |
+| `registration_method` | `decoding_image_series` | `microaligner` or `valis` | `"microaligner"` |
+| `reference_cycle` | MicroAligner | Cycle that the others are registered to (1-based) | `1` |
+| `reference_channel` | MicroAligner | Name of the channel used for registration | `"DAPI"` |
+| `ch_channel_names_json` | VALIS | Optional channel names for the merged image, as a JSON file per sample mapping each slide to its channel names. Samples without one keep VALIS's default channel names | `[[{ id: sample_1 }, "channel_names.json"]]` |
+| `segmentation_method` | all | `CELLPOSE`, `STARDIST`, `INSTANSEG` or `DEEPCELL` | `"CELLPOSE"` |
+| `cell_diameters` | Cellpose | Expected cell diameters in pixels | `[30]` |
+| `chs_to_call_peaks` | all | Channel indexes used for peak calling | `[1, 2]` |
+| `http_base_url` | Vitessce config | Base URL the SpatialData output will be served from | `"http://webatlas.cog.sanger.ac.uk/s3/"` |
+| `importsegmentation` | optional OMERO import | OMERO target per sample (see [OMERO import](#omero-import)) | `null` |
+| `out_dir` | all | Output directory | `"./output"` |
 
-The `id` metadata must match across related inputs for the same sample, such as
-`images`, `image_stack`, `codebook`, `n_cycle_int`, and `importsegmentation`.
+The `id` in the metadata must match across all the inputs for one sample, such
+as `images` or `image_stack`, `codebook`, `n_cycle_int`,
+`ch_channel_names_json` and `importsegmentation`.
 
 Example image-series params:
 
 ```yaml
 chs_to_call_peaks: [1]
 registration_method: microaligner
+reference_channel: DAPI
 segmentation_method: CELLPOSE
 cell_diameters: [30]
 
@@ -154,16 +178,48 @@ image_stack:
     ]
 ```
 
+### OMERO import
+
+The decoding workflows can import the cell and transcript tables into OMERO.
+Each `importsegmentation` entry is:
+
+```yaml
+importsegmentation:
+  - [
+      { id: sample_1 },
+      12345,                 # OMERO image ID
+      "omero.example.org",   # OMERO host
+      "spots",               # table name prefix
+      "cells",               # ROI name prefix
+      "./omero_zarr",        # folder for the intermediate zarr
+    ]
+```
+
+The pipeline imports two tables per sample. The cell table gets the
+segmentation method appended to both prefixes, for example `spots_CELLPOSE`.
+The transcript table gets `_transcripts` appended. Entries with an empty field
+are skipped.
+
+The OMERO login is read from Nextflow secrets:
+
+```bash
+nextflow secrets set OMERO_USER <username>
+nextflow secrets set OMERO_PASSWORD <password>
+```
+
 ## Runtime Configuration
 
 Use a Nextflow config file such as `run.config` to override resources, process
-arguments, queues, or output locations without editing the pipeline.
+arguments, queues or output locations without editing the pipeline. Defaults
+are in `conf/module.config`.
 
 Example:
 
 ```groovy
 process {
   withName: POSTCODE_PREPROCESS {
+    // Peak profiles are split per cycle with --channel_orders
+    // (default [0,1,2,3,4]: 5 channels per cycle, channel 0 = DAPI dropped).
     ext.args = "--codebook_targer_col Gene --codebook_code_col Code --coding_col_prefix 'Readout_*'"
   }
 
@@ -180,35 +236,56 @@ process {
 
 Then pass the config with `-c run.config`.
 
-Available profiles are defined in `nextflow.config`:
+The spot probability cut-off for decoded transcripts (`--min_prob`) is applied
+in `TO_SPATIALDATA`.
+
+Profiles defined in `nextflow.config`:
 
 - `local`: local executor
-- `lsf`: Sanger LSF profile using `conf/sanger.config`
-- `docker`: enable Docker containers
-- `singularity`: enable Singularity containers
-- `tiger` and `cub`: work-in-progress GPU queue presets; these profiles do not
-  currently work
+- `lsf`: Sanger LSF, using the nf-core `sanger` institutional config and the
+  `imaging` queue
+- `docker`: run in Docker containers
+- `singularity`: run in Singularity containers
 
 Profiles can be combined, for example `-profile lsf,singularity`.
 
+The Spotiflow and Cellpose steps request a GPU through LSF `clusterOptions` in
+`conf/module.config`. Change these for other schedulers.
+
 ## Outputs
 
-Pipeline outputs are written under `params.out_dir`, which defaults to
-`./output`. Reports are written under `params.report_dir`, which defaults to
-`./reports`.
+The pipeline publishes its results with Nextflow workflow outputs: the
+`publish:` section and the `output {}` block in `main.nf`. Files are copied
+under `params.out_dir`, which defaults to `./output`:
 
-Main outputs include:
+| Path | Contents | Workflows |
+| --- | --- | --- |
+| `spatialdata/<id>.sdata` | SpatialData dataset: raw image, cell shapes, transcripts or peaks, a cell-by-gene table, and cell labels when `--save_label_img True` is set (it is in `conf/module.config`) | all |
+| `spatialdata/<id>_count_matrix.csv`, `spatialdata/<id>_cell_props.csv` | Cell-by-gene counts and cell properties, when produced | all |
+| `segmentation/` | Merged cell segmentation (GeoJSON) | all |
+| `peaks/` | Spotiflow peak calls (CSV) | all |
+| `peak_profiles/` | Peak intensity profiles and locations used for decoding | decoding |
+| `decoded/` | PoSTcode decoded transcripts (CSV) | decoding |
+| `omero_tables/` | Cell and transcript tables in OMERO format | decoding |
+| `vitessce/` | Vitessce configuration | decoding |
+| `registration_configs/` | MicroAligner registration configs | runs that use MicroAligner |
 
-- decoded transcript tables from PoSTcode
-- tiled segmentation outputs
-- SpatialData datasets
-- OMERO-compatible cell and transcript tables
-- Vitessce configuration files
-- provenance files from the `nf-prov` plugin:
-  - `bco.json`
-  - `ro-crate-metadata.json`
+Intermediate files stay in the Nextflow `work/` directory. `nextflow.config`
+sets `cleanup = true`, so `work/` is deleted after a successful run, which
+means `-resume` only helps after a failed run.
 
-To inspect a SpatialData output in napari, install `napari-spatialdata` and run:
+Provenance reports from the `nf-prov` plugin (1.8.0) are off by default. To
+turn them on, add this to your run config and pass it with `-c`:
+
+```groovy
+prov.enabled = true
+```
+
+The reports, a BioCompute Object (`bco.json`) and a Workflow Run RO-Crate
+(`ro-crate-metadata.json`), are written to `provenance/` under
+`params.out_dir`.
+
+To view a SpatialData output in napari, install `napari-spatialdata` and run:
 
 ```bash
 python -m napari_spatialdata view <path_to_spatialdata_dataset>
@@ -216,16 +293,25 @@ python -m napari_spatialdata view <path_to_spatialdata_dataset>
 
 ## Development And Testing
 
+The pipeline is structured as a workflow of workflows:
+
+- `main.nf` holds the unnamed entry workflow. It picks a named workflow from
+  `params.workflow`, then publishes its outputs through the `publish:` section
+  and the `output {}` block.
+- `workflows/main.nf` holds the named workflows
+  (`DECODE_PEAKS_FROM_IMAGE_SERIES`, `EXTRACT_AND_DECODE`,
+  `REGISTER_AND_PEAK_COUNTING`, `SIMPLE_PEAK_COUNTING`). Each one takes its
+  inputs through `take:` and returns its results through `emit:`.
+
 Modules and subworkflows are organised under:
 
-- `modules/local/`
-- `modules/sanger-cellgeni/`
-- `modules/nf-core/`
-- `subworkflows/local/`
-- `subworkflows/sanger-cellgeni/`
+- `modules/local/`: pipeline-specific modules
+- `modules/sanger-cellgeni/` and `subworkflows/sanger-cellgeni/`: shared
+  modules installed from [cellgeni/nf-modules](https://github.com/cellgeni/nf-modules)
+  and tracked in `modules.json`
 
-Many modules include nf-test tests under their `tests/` directories. Run an
-individual test with:
+Many of the shared modules have nf-test tests in their `tests/` directories.
+Run one with:
 
 ```bash
 nf-test test <path/to/main.nf.test>
@@ -255,17 +341,19 @@ process {
 }
 ```
 
+The PoSTcode option really is spelled `--codebook_targer_col`.
+
 ### Pretrained model download fails
 
-Pretrained models for deep-learning tools such as Spotiflow and CellPose should
-already be included in the pipeline containers. If a process still tries to
-download a model at runtime, or fails because a pretrained model is missing,
-please report it as a container or pipeline issue.
+The pretrained models for deep-learning tools such as Spotiflow and Cellpose
+should already be included in the pipeline containers. If a process tries to
+download a model at runtime, or fails because a model is missing, please report
+it as a container or pipeline issue.
 
 ## Citation
 
-If you use this repository, please cite it using the metadata in
-`CITATION.cff`.
+If you use PaSTa, please cite it and the tools it builds on. The metadata for
+both is in `CITATION.cff`.
 
 ## License
 
