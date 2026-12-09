@@ -26,8 +26,8 @@ The main steps are:
 
 ## Requirements
 
-- Nextflow 25.04 or later. The modules use topic channels, which are not
-  available in older releases.
+- Nextflow 25.10 or later. The pipeline uses workflow outputs and topic
+  channels, and `nextflow.config` enforces this version.
 - Docker or Singularity/Apptainer
 - Access to the input images and codebook files named in the params file
 - Internet access when the pipeline starts, because it loads the
@@ -112,12 +112,12 @@ python bin/generate_RNAScope_params_yaml.py "/path/to/images/*.ome.tif" --out_na
 | `image_stack` | `*_image_stack` | Sample IDs and stacked multi-cycle image paths | `[[{ id: sample_1 }, "multi_cycle_stack.ome.tif"]]` |
 | `codebook` | decoding | Codebook and readout files per sample. Use a placeholder such as `./dummy.txt` for the readout file if the data is not MERFISH-like | `[[{ id: sample_1 }, "codebook.xlsx", "./dummy.txt"]]` |
 | `n_cycle_int` | `decoding_image_stack` | Number of imaging cycles in each stack. For image series this is taken from the number of images | `[[{ id: sample_1 }, 7]]` |
-| `registration_method` | `decoding_image_series` | `microaligner` or `valis` | required |
+| `registration_method` | `decoding_image_series` | `microaligner` or `valis` | `"microaligner"` |
 | `reference_cycle` | MicroAligner | Cycle that the others are registered to (1-based) | `1` |
 | `reference_channel` | MicroAligner | Name of the channel used for registration | `"DAPI"` |
 | `ch_channel_names_json` | VALIS | Optional channel names for the merged image, as a JSON file per sample mapping each slide to its channel names. Samples without one keep VALIS's default channel names | `[[{ id: sample_1 }, "channel_names.json"]]` |
 | `segmentation_method` | all | `CELLPOSE`, `STARDIST`, `INSTANSEG` or `DEEPCELL` | `"CELLPOSE"` |
-| `cell_diameters` | Cellpose | Expected cell diameters in pixels. Required for `CELLPOSE` | `[30]` |
+| `cell_diameters` | Cellpose | Expected cell diameters in pixels | `[30]` |
 | `chs_to_call_peaks` | all | Channel indexes used for peak calling | `[1, 2]` |
 | `http_base_url` | Vitessce config | Base URL the SpatialData output will be served from | `"http://webatlas.cog.sanger.ac.uk/s3/"` |
 | `importsegmentation` | optional OMERO import | OMERO target per sample (see [OMERO import](#omero-import)) | `null` |
@@ -255,31 +255,25 @@ The Spotiflow and Cellpose steps request a GPU through LSF `clusterOptions` in
 
 ## Outputs
 
-Outputs are written under `params.out_dir`, which defaults to `./output`:
+The pipeline publishes its results with Nextflow workflow outputs: the
+`publish:` section and the `output {}` block in `main.nf`. Files are copied
+under `params.out_dir`, which defaults to `./output`:
 
-| Path | Contents |
-| --- | --- |
-| `spatialdata/<id>.sdata` | SpatialData dataset: raw image, cell shapes, transcripts or peaks, a cell-by-gene table, and cell labels when `--save_label_img True` is set (it is in `conf/module.config`) |
-| `spatialdata/<id>_count_matrix.csv`, `spatialdata/<id>_cell_props.csv` | Cell-by-gene counts and cell properties, when produced |
-| `peak_profiles/` | Peak profiles and locations used for decoding (decoding workflows) |
-| `registration_configs/` | MicroAligner registration configs (MicroAligner runs) |
+| Path | Contents | Workflows |
+| --- | --- | --- |
+| `spatialdata/<id>.sdata` | SpatialData dataset: raw image, cell shapes, transcripts or peaks, a cell-by-gene table, and cell labels when `--save_label_img True` is set (it is in `conf/module.config`) | all |
+| `spatialdata/<id>_count_matrix.csv`, `spatialdata/<id>_cell_props.csv` | Cell-by-gene counts and cell properties, when produced | all |
+| `segmentation/` | Merged cell segmentation (GeoJSON) | all |
+| `peaks/` | Spotiflow peak calls (CSV) | all |
+| `peak_profiles/` | Peak intensity profiles and locations used for decoding | decoding |
+| `decoded/` | PoSTcode decoded transcripts (CSV) | decoding |
+| `omero_tables/` | Cell and transcript tables in OMERO format | decoding |
+| `vitessce/` | Vitessce configuration | decoding |
+| `registration_configs/` | MicroAligner registration configs | runs that use MicroAligner |
 
-`peak_profiles/` and `registration_configs/` are published as symlinks into
-the Nextflow `work/` directory.
-
-Other results stay in `work/` and are not published. These include PoSTcode
-decoded tables, segmentation GeoJSON, the OMERO CSV tables and the Vitessce
-configuration. `nextflow.config` sets `cleanup = true`, so `work/` is deleted
-after a successful run. To keep any of these results, add a `publishDir` for
-the process in your run config, for example:
-
-```groovy
-process {
-  withName: SPATIAL_GENERATEVITESSCECONFIG {
-    publishDir = [path: "${params.out_dir}/vitessce", mode: 'copy']
-  }
-}
-```
+Intermediate files stay in the Nextflow `work/` directory. `nextflow.config`
+sets `cleanup = true`, so `work/` is deleted after a successful run, which
+means `-resume` only helps after a failed run.
 
 Provenance reports from the `nf-prov` plugin (`bco.json` and
 `ro-crate-metadata.json`) are off by default. Turn them on with
@@ -292,6 +286,16 @@ python -m napari_spatialdata view <path_to_spatialdata_dataset>
 ```
 
 ## Development And Testing
+
+The pipeline is structured as a workflow of workflows:
+
+- `main.nf` holds the unnamed entry workflow. It picks a named workflow from
+  `params.workflow`, then publishes its outputs through the `publish:` section
+  and the `output {}` block.
+- `workflows/main.nf` holds the named workflows
+  (`DECODE_PEAKS_FROM_IMAGE_SERIES`, `EXTRACT_AND_DECODE`,
+  `REGISTER_AND_PEAK_COUNTING`, `SIMPLE_PEAK_COUNTING`). Each one takes its
+  inputs through `take:` and returns its results through `emit:`.
 
 Modules and subworkflows are organised under:
 

@@ -1,4 +1,4 @@
-#!/usr/bin/env/ nextflow
+#!/usr/bin/env nextflow
 
 include { MICRO_ALIGNER_REGISTRATION } from '../../subworkflows/sanger-cellgeni/microaligner_registration/main'
 
