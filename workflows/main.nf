@@ -29,7 +29,14 @@ workflow DECODE_PEAKS_FROM_IMAGE_SERIES {
         [it[0], it[1].size()]
     }
     if (registration_method.toLowerCase() == "valis") {
-        VALIS_REGISTRATION(images, ch_channel_names_json)
+        // Channel names are optional: samples without a JSON get [] so VALIS_MERGE still runs
+        // join emits [meta, imgs, json], [meta, imgs, null] or (empty right side) [meta, imgs];
+        // JSONs for samples without images come out as [meta, null, json] and are dropped
+        channel_names = images
+            .join(ch_channel_names_json, remainder: true)
+            .filter { it -> it[1] != null }
+            .map { it -> [it[0], it.size() > 2 && it[2] ? file(it[2], checkIfExists: true) : []] }
+        VALIS_REGISTRATION(images, channel_names)
         registered_images = VALIS_REGISTRATION.out.merged
     }
     else {
@@ -68,8 +75,19 @@ workflow REGISTER_AND_PEAK_COUNTING {
     images
 
     main:
-    MICRO_ALIGNER_REGISTRATION(images)
-    SIMPLE_PEAK_COUNTING(MICRO_ALIGNER_REGISTRATION.out.image)
+    // Register samples with several cycle images; a single image needs no registration
+    by_n_images = images
+        .map { meta, imgs -> [meta, imgs instanceof List ? imgs : [imgs]] }
+        .branch { _meta, imgs ->
+            multi: imgs.size() > 1
+            single: true
+        }
+    MICRO_ALIGNER_REGISTRATION(by_n_images.multi)
+    SIMPLE_PEAK_COUNTING(
+        MICRO_ALIGNER_REGISTRATION.out.image.mix(
+            by_n_images.single.map { meta, imgs -> [meta, imgs[0]] }
+        )
+    )
 
     emit:
     spatialdata = SIMPLE_PEAK_COUNTING.out.spatialdata // channel: [ val(meta), [ spatialdata ] ]
@@ -131,7 +149,8 @@ workflow EXTRACT_AND_DECODE {
             def raw_name = "raw_image"
             def label_name = "cell_labels"
             def table_name = "table"
-            def http_base_url = params.http_base_url + "/${sdata.name}" ?: "http://webatlas.cog.sanger.ac.uk/s3/${sdata.name}"
+            def base_url = (params.http_base_url ?: "http://webatlas.cog.sanger.ac.uk/s3").toString().replaceAll('/+$', '')
+            def http_base_url = "${base_url}/${sdata.name}"
             return [meta, sdata, raw_name, label_name, table_name, http_base_url]
         }
     )

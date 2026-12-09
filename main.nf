@@ -20,11 +20,12 @@ workflow {
 
 
 workflow RUN_PEAK_COUNTING_IMAGE_SERIES {
-    SIMPLE_PEAK_COUNTING(channel.from(params.images))
+    // Samples with more than one image are registered first; single images go straight through
+    REGISTER_AND_PEAK_COUNTING(channel.from(params.images))
 }
 
 workflow RUN_PEAK_COUNTING_IMAGE_STACK {
-    REGISTER_AND_PEAK_COUNTING(channel.from(params.image_stack))
+    SIMPLE_PEAK_COUNTING(channel.from(params.image_stack))
 }
 
 workflow RUN_DECODING_IMAGE_SERIES {
