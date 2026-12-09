@@ -26,8 +26,8 @@ The main steps are:
 
 ## Requirements
 
-- Nextflow 25.10 or later. The pipeline uses workflow outputs and topic
-  channels, and `nextflow.config` enforces this version.
+- Nextflow 26.10 or later, which the `nf-prov` 1.8.0 plugin needs. The
+  version is enforced in `nextflow.config`.
 - Docker or Singularity/Apptainer
 - Access to the input images and codebook files named in the params file
 - Internet access when the pipeline starts, because it loads the
@@ -274,9 +274,16 @@ Intermediate files stay in the Nextflow `work/` directory. `nextflow.config`
 sets `cleanup = true`, so `work/` is deleted after a successful run, which
 means `-resume` only helps after a failed run.
 
-Provenance reports from the `nf-prov` plugin (`bco.json` and
-`ro-crate-metadata.json`) are off by default. Turn them on with
-`prov.enabled = true` in your run config.
+Provenance reports from the `nf-prov` plugin (1.8.0) are off by default. To
+turn them on, add this to your run config and pass it with `-c`:
+
+```groovy
+prov.enabled = true
+```
+
+The reports, a BioCompute Object (`bco.json`) and a Workflow Run RO-Crate
+(`ro-crate-metadata.json`), are written to `provenance/` under
+`params.out_dir`.
 
 To view a SpatialData output in napari, install `napari-spatialdata` and run:
 
